@@ -1,0 +1,80 @@
+# mock-llm replies for apps/tool-agent (load with MOCK_LLM_CONFIG=...;apps/tool-agent/mock).
+# A scripted model: each rule matches the question (last user message) and how many
+# tool results came back so far (`tool_results`), and either calls the next tool or
+# answers. Numbers come from the seed rows (rca_tool_agent/seed.py) and the
+# fx-rates stub below. First match wins:
+#   1. any tool result of this turn is an error  -> apologise (no guessing)
+#   2. the scripted scenarios
+#   3. catch-all                                  -> out of scope
+chat:
+  - id: tool-agent-tool-failed
+    match: {system_contains: "order desk assistant of lumen robotics", tool_results_contain: "tool error:"}
+    reply:
+      content: "Sorry, I could not complete that because one of my lookups failed. Please try again later."
+
+  # Q: What is the total of order A-1001 in USD?   lookup_order -> get_exchange_rate -> calculator
+  - id: tool-agent-usd-1-order
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1001 in usd", tool_results: 0}
+    reply:
+      tool_calls: [{name: lookup_order, arguments: {order_id: A-1001}}]
+  - id: tool-agent-usd-2-rate
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1001 in usd", tool_results: 1}
+    reply:
+      tool_calls: [{name: get_exchange_rate, arguments: {currency: USD}}]
+  - id: tool-agent-usd-3-calc
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1001 in usd", tool_results: 2}
+    reply:
+      tool_calls: [{name: calculator, arguments: {expression: "1299.00 * 1.08"}}]
+  - id: tool-agent-usd-4-answer
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1001 in usd", tool_results: 3}
+    reply:
+      content: "Order A-1001 totals EUR 1,299.00, which is USD 1,402.92 at today's rate of 1.08."
+
+  # Q: Has order A-1002 been delivered, and can I still return it?   two tools in one turn
+  - id: tool-agent-return-1-lookups
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1002 been delivered", tool_results: 0}
+    reply:
+      tool_calls:
+        - {name: lookup_order, arguments: {order_id: A-1002}}
+        - {name: search_docs, arguments: {query: return policy days}}
+  - id: tool-agent-return-2-answer
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1002 been delivered", tool_results: 2}
+    reply:
+      content: >-
+        Yes, order A-1002 (Lumen Mop Dock) was delivered on 2026-11-20. Robots and
+        accessories can be returned within 30 days of delivery [returns#0], so you can
+        return it until 2026-12-20.
+
+  # Q: Who placed order A-1003?   lookup_order -> lookup_customer
+  - id: tool-agent-customer-1-order
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "who placed order a-1003", tool_results: 0}
+    reply:
+      tool_calls: [{name: lookup_order, arguments: {order_id: A-1003}}]
+  - id: tool-agent-customer-2-customer
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "who placed order a-1003", tool_results: 1}
+    reply:
+      tool_calls: [{name: lookup_customer, arguments: {customer_id: C-102}}]
+  - id: tool-agent-customer-3-answer
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "who placed order a-1003", tool_results: 2}
+    reply:
+      content: "Order A-1003 (Lumen Home S2 Pro) was placed by Jun Park (jun.park@example.com) and is still processing."
+
+  # Q: What is 17.5% of 240?   calculator only (no database needed)
+  - id: tool-agent-percent-1-calc
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "17.5% of 240", tool_results: 0}
+    reply:
+      tool_calls: [{name: calculator, arguments: {expression: "240 * 0.175"}}]
+  - id: tool-agent-percent-2-answer
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "17.5% of 240", tool_results: 1}
+    reply:
+      content: "17.5% of 240 is 42."
+
+  - id: tool-agent-out-of-scope
+    match: {system_contains: "order desk assistant of lumen robotics"}
+    reply:
+      content: "I can only help with Lumen Robotics orders, customers and policies."
+
+stubs:
+  fx-rates:
+    status: 200
+    body: {base: EUR, date: "2026-11-30", rates: {USD: 1.08, GBP: 0.85, SEK: 11.2}}
