@@ -34,3 +34,6 @@ faults/.work/
 Thumbs.db
 .idea/
 .vscode/
+
+# Smoke test service logs (kept only on failure)
+.smoke-logs/
