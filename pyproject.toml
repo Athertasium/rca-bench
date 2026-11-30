@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "rca-llm",
+    "rca-collector",
 ]
 
 [dependency-groups]
@@ -23,13 +24,14 @@ package = false
 # Workspace members (collector, llm, agent, bench, faults, apps/*) are added
 # here as each package is created in later steps.
 [tool.uv.workspace]
-members = ["llm"]
+members = ["llm", "collector"]
 
 [tool.uv.sources]
 rca-llm = { workspace = true }
+rca-collector = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "llm/tests"]
+testpaths = ["tests", "llm/tests", "collector/tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not llm and not integration'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -51,7 +53,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC", "S"]
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["rca_llm"]
+known-first-party = ["rca_llm", "rca_collector"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]

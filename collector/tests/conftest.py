@@ -1,0 +1,37 @@
+"""Integration fixtures: a throwaway Postgres database per test."""
+
+import os
+import uuid
+from collections.abc import Iterator
+
+import psycopg
+import pytest
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+ADMIN_DSN = os.environ.get("DATABASE_URL", "postgresql://rca:rca@localhost:5432/rca")
+
+
+@pytest.fixture
+def temp_db_dsn() -> Iterator[str]:
+    name = f"rca_test_{uuid.uuid4().hex[:10]}"
+    try:
+        admin = psycopg.connect(ADMIN_DSN, autocommit=True, connect_timeout=3)
+    except psycopg.OperationalError as err:  # pragma: no cover - env dependent
+        pytest.skip(f"Postgres not reachable ({err}); run `docker compose up -d`")
+    with admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        params = conninfo_to_dict(ADMIN_DSN)
+        params["dbname"] = name
+        try:
+            yield make_conninfo(**params)  # type: ignore[arg-type]
+        finally:
+            admin.execute(
+                sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+            )
+
+
+@pytest.fixture
+def conn(temp_db_dsn: str) -> Iterator[psycopg.Connection[tuple[object, ...]]]:
+    with psycopg.connect(temp_db_dsn, autocommit=True) as c:
+        yield c
