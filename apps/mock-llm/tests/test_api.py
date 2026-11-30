@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rca_mock_llm.api import create_app
-from rca_mock_llm.config import Fault, Malformed, Match, MockConfig
+from rca_mock_llm.config import ChatReply, ChatRule, Fault, Malformed, Match, MockConfig
 from rca_mock_llm.engine import MockEngine
 from rca_mock_llm.openai_format import NOT_JSON_PREFIX
 
@@ -367,6 +367,35 @@ def test_tool_results_reset_on_new_user_turn(client: TestClient) -> None:
     ]
     r = chat(client, *history, user("and the weather tomorrow?"), tools=[WEATHER_TOOL])
     assert _content(r)["tool_calls"][0]["function"]["name"] == "get_weather"
+
+
+def test_tool_results_contain_matches_tool_messages_of_current_turn(config: MockConfig) -> None:
+    rules = (
+        ChatRule(
+            id="on-error",
+            match=Match(tool_results_contain="tool error:"),
+            reply=ChatReply(content="Sorry, the lookup failed."),
+        ),
+        *config.chat,
+    )
+    engine = MockEngine(MockConfig(models=config.models, chat=rules))
+    client = TestClient(create_app(engine), headers={"Authorization": "Bearer k"})
+    call = {"id": "c1", "type": "function", "function": {"name": "get_weather", "arguments": "{}"}}
+    failed = [
+        user("weather in Paris?"),
+        {"role": "assistant", "content": None, "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "c1", "content": "Tool error: HTTP 503"},
+    ]
+    assert _content(chat(client, *failed, tools=[WEATHER_TOOL]))["content"] == (
+        "Sorry, the lookup failed."
+    )
+    ok = [*failed[:2], {"role": "tool", "tool_call_id": "c1", "content": "21C"}]
+    assert _content(chat(client, *ok, tools=[WEATHER_TOOL]))["content"] == (
+        "It is 21 degrees C in Paris."
+    )
+    # an error from an earlier user turn does not leak into the new one
+    later = [*failed, {"role": "assistant", "content": "Sorry."}, user("weather in Paris?")]
+    assert _content(chat(client, *later, tools=[WEATHER_TOOL]))["tool_calls"]
 
 
 def test_fault_code_and_should_retry(client: TestClient, engine: MockEngine) -> None:

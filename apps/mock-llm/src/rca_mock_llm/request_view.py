@@ -28,6 +28,7 @@ class RequestView:
     tools: frozenset[str] = frozenset()
     last_role: str | None = None
     tool_results: int = 0  # role=tool messages since the last user message
+    tool_text: str = ""  # their contents, newline-joined
     stub: str | None = None
     prompt_text: str = ""  # everything the model "reads", for token counting
 
@@ -78,6 +79,7 @@ def chat_view(body: Mapping[str, Any]) -> RequestView:
     if not isinstance(messages, list) or not messages:
         raise BadRequestError("messages must be a non-empty list", "messages")
     last_user, system, texts, tool_results = "", [], [], 0
+    tool_texts: list[str] = []
     last_role: str | None = None
     for msg in messages:
         role = msg.get("role") if isinstance(msg, Mapping) else None
@@ -90,8 +92,10 @@ def chat_view(body: Mapping[str, Any]) -> RequestView:
         elif role == "user":
             last_user = text
             tool_results = 0  # a new user turn starts a new tool loop
+            tool_texts = []
         elif role == "tool":
             tool_results += 1
+            tool_texts.append(text)
         last_role = role
     return RequestView(
         endpoint="chat",
@@ -101,6 +105,7 @@ def chat_view(body: Mapping[str, Any]) -> RequestView:
         tools=_tool_names(body),
         last_role=last_role,
         tool_results=tool_results,
+        tool_text="\n".join(tool_texts),
         prompt_text="\n".join(texts),
     )
 
@@ -153,5 +158,6 @@ def matches(match: Match, view: RequestView) -> bool:
         and (match.tool is None or match.tool in view.tools)
         and (match.last_role is None or match.last_role == view.last_role)
         and (match.tool_results is None or match.tool_results == view.tool_results)
+        and _has(match.tool_results_contain, view.tool_text)
         and (match.stub is None or match.stub == view.stub)
     )

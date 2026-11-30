@@ -32,7 +32,7 @@ A missing or non-Bearer `Authorization` header gets a 401 unless
 See [`responses/example.yaml`](responses/example.yaml). Each app adds its own file.
 
 - **`chat` rules:** the first match wins.
-  - Matchers: `model`, `contains` (last user message), `system_contains`, `tool` (the request offers it), `last_role`, `tool_results` (tool messages since the last user message).
+  - Matchers: `model`, `contains` (last user message), `system_contains`, `tool` (the request offers it), `last_role`, `tool_results` (tool messages since the last user message), `tool_results_contain` (substring of any of those tool messages, e.g. a tool error).
   - Text matches are case-insensitive substrings.
   - If nothing matches, the reply is visibly a mock: `[mock-llm] no recorded reply for: …` (`rule: "default"` in the log).
 - **Embeddings:** feature-hashed bag of words, L2-normalised. Texts that share words are similar, so retrieval works offline.

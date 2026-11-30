@@ -51,6 +51,8 @@ class Match(_Frozen):
     tool: str | None = None  # the request offers a tool with this name
     last_role: Literal["system", "developer", "user", "assistant", "tool"] | None = None
     tool_results: int | None = Field(default=None, ge=0)  # role=tool messages so far
+    # substring of any tool message since the last user message (e.g. a tool error)
+    tool_results_contain: str | None = None
     stub: str | None = None  # stub name (/stub/<name>)
 
 
