@@ -1,0 +1,64 @@
+[project]
+name = "rca-bench"
+version = "0.1.0"
+description = "Root-cause-analysis agent over OpenTelemetry traces, with a seeded-failure benchmark."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "rca-llm",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.uv]
+package = false
+
+# Workspace members (collector, llm, agent, bench, faults, apps/*) are added
+# here as each package is created in later steps.
+[tool.uv.workspace]
+members = ["llm"]
+
+[tool.uv.sources]
+rca-llm = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "llm/tests"]
+addopts = "-ra --strict-markers --import-mode=importlib -m 'not llm and not integration'"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: needs docker-compose services (Postgres/Redis)",
+    "llm: calls a real LLM provider (costs money)",
+]
+
+[tool.coverage.run]
+branch = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["node_modules", "faults/.work"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC", "S"]
+ignore = []
+
+[tool.ruff.lint.isort]
+known-first-party = ["rca_llm"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+exclude = ['node_modules/', 'faults/\.work/']

@@ -1,0 +1,53 @@
+# Local infra for RCA-Bench.
+#   docker compose up -d                     -> Postgres (pgvector) + Redis
+#   docker compose --profile jaeger up -d    -> also Jaeger UI (optional trace viewer)
+# Host port 4318 is reserved for our own collector, so Jaeger's OTLP ports are remapped.
+
+name: rca-bench
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rca}
+      POSTGRES_DB: ${POSTGRES_DB:-rca}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    profiles: ["jaeger"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"   # UI
+      - "14317:4317"    # OTLP gRPC (remapped)
+      - "14318:4318"    # OTLP HTTP (remapped; 4318 belongs to our collector)
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
