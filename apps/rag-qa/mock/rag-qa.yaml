@@ -1,0 +1,39 @@
+# mock-llm replies for apps/rag-qa (load with MOCK_LLM_CONFIG=...;apps/rag-qa/mock).
+# Rules match the question line of the RAG prompt; answers cite real chunk ids
+# (chunk_size 300). First match wins, so the catch-all comes last.
+chat:
+  - id: rag-qa-warranty
+    match: {system_contains: "lumen robotics", contains: "question: how long is the warranty"}
+    reply:
+      content: >-
+        Lumen Robotics home robots have a two-year limited warranty that starts on
+        the delivery date [warranty#0].
+  - id: rag-qa-warranty-exclusions
+    match: {system_contains: "lumen robotics", contains: "question: what does the warranty not cover"}
+    reply:
+      content: >-
+        The warranty does not cover liquid damage, drops from more than one metre or
+        repairs by unauthorised services, and batteries are only covered for one year
+        [warranty#1].
+  - id: rag-qa-battery
+    match: {system_contains: "lumen robotics", contains: "question: how long does the battery last"}
+    reply:
+      content: >-
+        The battery lasts about 150 minutes in standard mode and about 90 minutes in
+        max mode; a full charge takes roughly 3 hours [battery#0].
+  - id: rag-qa-returns
+    match: {system_contains: "lumen robotics", contains: "question: can i return a robot"}
+    reply:
+      content: >-
+        Yes. You can return a robot within 30 days of delivery for a full refund if it
+        is in its original packaging with all accessories [returns#0].
+  - id: rag-qa-shipping
+    match: {system_contains: "lumen robotics", contains: "question: when do orders ship"}
+    reply:
+      content: >-
+        Orders placed before 2 pm on a business day ship the same day from the
+        Rotterdam warehouse [shipping#0].
+  - id: rag-qa-unknown
+    match: {system_contains: "lumen robotics"}
+    reply:
+      content: "I don't know: the provided context does not contain the answer."
