@@ -4,11 +4,17 @@ version = "0.1.0"
 description = "OTLP/HTTP collector: ingest OpenTelemetry spans and logs into Postgres."
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "fastapi>=0.115",
+    "googleapis-common-protos>=1.66",
+    "opentelemetry-proto>=1.28",
     "psycopg[binary]>=3.2",
+    "redis>=5.2",
+    "uvicorn>=0.32",
 ]
 
 [project.scripts]
 rca-migrate = "rca_collector.db.migrate:main"
+rca-collector = "rca_collector.main:main"
 
 [build-system]
 requires = ["hatchling"]

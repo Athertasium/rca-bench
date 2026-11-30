@@ -1,0 +1,36 @@
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "notes-pipeline" } }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": { "name": "notes-pipeline" },
+          "logRecords": [
+            {
+              "timeUnixNano": "1732960001395000000",
+              "observedTimeUnixNano": "1732960001396000000",
+              "severityNumber": 17,
+              "severityText": "ERROR",
+              "body": { "stringValue": "summarize step failed: 429 Too Many Requests" },
+              "attributes": [
+                { "key": "retry.attempt", "value": { "intValue": "3" } }
+              ],
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "eee19b7ec3c1b173"
+            },
+            {
+              "timeUnixNano": "1732960000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": { "stringValue": "pipeline started" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

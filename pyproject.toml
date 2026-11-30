@@ -16,6 +16,10 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.8",
     "mypy>=1.13",
+    "httpx>=0.27",
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-http>=1.28",
+    "types-protobuf>=7.35.1.20261122",
 ]
 
 [tool.uv]
@@ -64,3 +68,8 @@ python_version = "3.12"
 strict = true
 warn_unused_configs = true
 exclude = ['node_modules/', 'faults/\.work/']
+
+[[tool.mypy.overrides]]
+# googleapis-common-protos ships no type information
+module = ["google.rpc.*"]
+ignore_missing_imports = true
