@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 rca-migrate = "rca_collector.db.migrate:main"
 rca-collector = "rca_collector.main:main"
+rca-worker = "rca_collector.worker.main:main"
 
 [build-system]
 requires = ["hatchling"]

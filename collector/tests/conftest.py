@@ -35,3 +35,33 @@ def temp_db_dsn() -> Iterator[str]:
 def conn(temp_db_dsn: str) -> Iterator[psycopg.Connection[tuple[object, ...]]]:
     with psycopg.connect(temp_db_dsn, autocommit=True) as c:
         yield c
+
+
+@pytest.fixture
+def migrated_dsn(temp_db_dsn: str) -> str:
+    from rca_collector.db.migrate import migrate
+
+    with psycopg.connect(temp_db_dsn, autocommit=True) as c:
+        migrate(c)
+    return temp_db_dsn
+
+
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+
+
+@pytest.fixture
+def stream_name() -> Iterator[str]:
+    """A unique Redis stream (+ its dead-letter stream), deleted afterwards."""
+    import redis
+
+    name = f"rca:test:{uuid.uuid4().hex[:8]}"
+    client = redis.Redis.from_url(REDIS_URL)
+    try:
+        client.ping()
+    except redis.RedisError as err:  # pragma: no cover - env dependent
+        pytest.skip(f"Redis not reachable ({err}); run `docker compose up -d`")
+    try:
+        yield name
+    finally:
+        client.delete(name, f"{name}:dead")
+        client.close()

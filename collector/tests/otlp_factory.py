@@ -95,13 +95,30 @@ def python_sdk_golden() -> ExportTraceServiceRequest:
     from opentelemetry.trace import StatusCode
 
     exporter = InMemorySpanExporter()
-    provider = TracerProvider(resource=SdkResource.create({"service.name": "tool-agent"}))
+    provider = TracerProvider(
+        resource=SdkResource.create(
+            {
+                "service.name": "tool-agent",
+                "service.version": "2.0.1",
+                "deployment.id": "deploy-42",
+                "deployment.environment.name": "bench",
+            }
+        )
+    )
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     tracer = provider.get_tracer("golden")
     with (
         tracer.start_as_current_span("agent.run"),
         tracer.start_as_current_span(
-            "execute_tool search", attributes={"gen_ai.tool.name": "search"}
+            "execute_tool search",
+            attributes={
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": "search",
+                "gen_ai.tool.call.id": "call_1",
+                "code.file.path": "agent/tools.py",
+                "code.line.number": 88,
+                "code.function.name": "search",
+            },
         ) as child,
     ):
         child.record_exception(TimeoutError("search timed out"))
