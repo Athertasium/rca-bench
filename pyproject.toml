@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "rca-llm",
     "rca-collector",
+    "rca-mock-llm",
 ]
 
 [dependency-groups]
@@ -20,6 +21,8 @@ dev = [
     "opentelemetry-sdk>=1.28",
     "opentelemetry-exporter-otlp-proto-http>=1.28",
     "types-protobuf>=7.35.1.20261122",
+    "openai>=3.60",
+    "types-PyYAML>=6.0.12",
 ]
 
 [tool.uv]
@@ -28,14 +31,15 @@ package = false
 # Workspace members (collector, llm, agent, bench, faults, apps/*) are added
 # here as each package is created in later steps.
 [tool.uv.workspace]
-members = ["llm", "collector"]
+members = ["llm", "collector", "apps/mock-llm"]
 
 [tool.uv.sources]
 rca-llm = { workspace = true }
 rca-collector = { workspace = true }
+rca-mock-llm = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "llm/tests", "collector/tests"]
+testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not llm and not integration'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -57,7 +61,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC", "S"]
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["rca_llm", "rca_collector"]
+known-first-party = ["rca_llm", "rca_collector", "rca_mock_llm"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]

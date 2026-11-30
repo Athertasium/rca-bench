@@ -1,0 +1,31 @@
+# Example mock-llm config. Each target app ships its own file(s); point
+# MOCK_LLM_CONFIG at them (os.pathsep-separated files or directories).
+models: [mock-model, mock-embed, mock-model-mini]
+
+chat:
+  # A two-step tool agent: first the model asks for a tool, then answers from its result.
+  - id: weather-call-tool
+    match: {tool: get_weather, contains: weather, tool_results: 0}
+    reply:
+      tool_calls:
+        - name: get_weather
+          arguments: {city: Paris}
+  - id: weather-answer
+    match: {tool: get_weather, last_role: tool}
+    reply: {content: "It is 21 degrees C in Paris."}
+
+  # Structured extraction: the app expects JSON back.
+  - id: extract-actions
+    match: {system_contains: "return json"}
+    reply: {content: '{"actions": ["email Bob", "book room"]}'}
+
+  - id: rag-answer
+    match: {contains: "capital of france"}
+    reply: {content: "Paris is the capital of France [doc-1]."}
+
+stubs:
+  weather: {status: 200, body: {city: Paris, temp_c: 21}}
+  notes-down: {status: 503, body: {error: unavailable}}
+
+# No faults by default; the fault injector sets them (here or via PUT /_admin/faults).
+faults: []
