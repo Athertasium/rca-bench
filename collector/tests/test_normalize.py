@@ -234,6 +234,16 @@ def test_escaped_exception_preferred_and_gaps_backfilled() -> None:
     assert (f.exception_type, f.exception_message) == ("Fatal", "fatal details")
 
 
+@pytest.mark.parametrize("flag", ["True", "true", True])
+def test_escaped_flag_as_python_sdk_string(flag: object) -> None:
+    # The OTel Python SDK's record_exception(escaped=True) stores the string "True".
+    events = (
+        ("exception", {"exception.type": "Fatal", "exception.escaped": flag}),
+        ("exception", {"exception.type": "Later", "exception.escaped": "False"}),
+    )
+    assert normalize({}, {}, events, "x").exception_type == "Fatal"
+
+
 def test_singular_finish_reason_alias() -> None:
     f = normalize({"gen_ai.response.finish_reason": "length"}, {}, (), "x")
     assert f.gen_ai_finish_reasons == ("length",)

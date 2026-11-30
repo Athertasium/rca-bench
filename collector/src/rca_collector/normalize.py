@@ -187,11 +187,16 @@ def _tool_name(a: Attrs, operation: str | None, span_name: str) -> str | None:
     return None
 
 
+def _is_true(value: object) -> bool:
+    """A boolean flag; the Python SDK records `exception.escaped` as the string "True"."""
+    return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+
+
 def _exception(a: Attrs, events: Sequence[EventLike]) -> tuple[str | None, str | None]:
     """The exception that ended the span: an escaped one, else the last recorded,
     else span-level `exception.*` attributes. Gaps are backfilled from the span."""
     exceptions = [attrs for name, attrs in events if name == "exception"]
-    escaped = [e for e in exceptions if e.get("exception.escaped") is True]
+    escaped = [e for e in exceptions if _is_true(e.get("exception.escaped"))]
     chosen: Attrs = (escaped or exceptions or [a])[-1]
     exc_type = text(chosen.get("exception.type")) or text(a.get("exception.type"))
     exc_message = _message(chosen.get("exception.message")) or _message(a.get("exception.message"))
