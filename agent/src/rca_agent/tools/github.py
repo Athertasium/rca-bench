@@ -1,8 +1,10 @@
 """GitHub backend for the repo tools (REST for contents/commits, GraphQL for blame).
 
-Errors that mean "GitHub cannot be used right now" (network, 401/403/429, 5xx) raise
-RepoUnavailable, so FallbackRepo switches to the local clone; a 404 is a real answer
-(no such file/commit) and is reported as a ToolError.
+Errors raise ToolError (RepoUnavailable when GitHub cannot be used at all: network,
+401/403/429, 5xx, GraphQL errors); FallbackRepo then asks the local clone - including
+for a 404, since fault commits may exist only locally. The token is never part of an
+output, an error or the config's repr, and redirects are not followed (urllib would
+forward the Authorization header to another host).
 """
 
 from __future__ import annotations
@@ -12,13 +14,23 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from rca_agent.tools.base import ToolError, clip
-from rca_agent.tools.repo import MAX_DIFF_CHARS, MAX_LINE_CHARS, RepoUnavailable
+from rca_agent.tools.repo import (
+    MAX_DIFF_CHARS,
+    MAX_FILES,
+    MAX_LINE_CHARS,
+    MAX_MESSAGE_CHARS,
+    MAX_PATH_CHARS,
+    MAX_SUBJECT_CHARS,
+    RepoUnavailable,
+    lines_of,
+)
 
 API_URL = "https://api.github.com"
+FILES_FOR_COMMITS = 5  # recent_commits lists changed files for the newest N only
 _BLAME_QUERY = """
 query($owner: String!, $name: String!, $ref: String!, $path: String!) {
   repository(owner: $owner, name: $name) {
@@ -42,14 +54,26 @@ class GitHubConfig:
     owner: str
     name: str
     ref: str  # branch, tag or SHA the investigation is about
-    token: str
+    token: str = field(repr=False)
     api_url: str = API_URL
     timeout_s: float = 15.0
+
+    def __post_init__(self) -> None:
+        url = urllib.parse.urlsplit(self.api_url)
+        local = url.hostname in ("127.0.0.1", "localhost")
+        if url.scheme != "https" and not (url.scheme == "http" and local):
+            raise ValueError("GitHub API URL must be https (http only for localhost tests)")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None  # the 3xx surfaces as an HTTPError instead of being followed
 
 
 class GitHubRepo:
     def __init__(self, config: GitHubConfig) -> None:
         self.config = config
+        self._opener = urllib.request.build_opener(_NoRedirect)
 
     def _request(
         self, path: str, body: Any = None, accept: str = "application/vnd.github+json"
@@ -68,16 +92,19 @@ class GitHubRepo:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.config.timeout_s) as resp:  # noqa: S310
-                return json.loads(resp.read())
+            with self._opener.open(req, timeout=self.config.timeout_s) as resp:
+                data = json.loads(resp.read())
         except urllib.error.HTTPError as err:
             if err.code == 404:
-                raise ToolError(f"not found on GitHub: {path}") from err
-            if err.code in (401, 403, 429) or err.code >= 500:
+                raise ToolError(f"not found on GitHub: {path.split('?')[0]}") from err
+            if err.code in (401, 403, 429) or err.code >= 500 or 300 <= err.code < 400:
                 raise RepoUnavailable(f"GitHub answered {err.code}") from err
-            raise ToolError(f"GitHub answered {err.code} for {path}") from err
+            raise ToolError(f"GitHub answered {err.code} for {path.split('?')[0]}") from err
         except (OSError, urllib.error.URLError, ValueError) as err:
-            raise RepoUnavailable(f"GitHub unreachable: {err}") from err
+            raise RepoUnavailable(f"GitHub unreachable: {type(err).__name__}") from err
+        if isinstance(data, dict) and data.get("errors"):
+            raise RepoUnavailable(f"GitHub GraphQL error: {clip(str(data['errors']), 300)}")
+        return data
 
     def _repo(self) -> str:
         quote = urllib.parse.quote
@@ -96,6 +123,8 @@ class GitHubRepo:
         data = self._request(f"{self._repo()}/contents/{quoted}?ref={ref}")
         if not isinstance(data, dict) or data.get("type") != "file":
             raise ToolError(f"{path!r} is not a file")
+        if data.get("encoding") != "base64":  # files over 1 MB come without content
+            raise ToolError(f"{path!r} is too large to read through the GitHub API")
         return base64.b64decode(data.get("content", "")).decode("utf-8", "replace")
 
     def blame(self, path: str, start: int, end: int) -> list[dict[str, Any]]:
@@ -105,7 +134,7 @@ class GitHubRepo:
         obj = ((data.get("data") or {}).get("repository") or {}).get("object") or {}
         if "blame" not in obj:
             raise ToolError(f"no blame for {path!r} at {self.config.ref}")
-        text = self.read(path).splitlines()
+        text = lines_of(self.read(path))
         lines = []
         for rng in obj["blame"]["ranges"]:
             commit = rng["commit"]
@@ -123,16 +152,16 @@ class GitHubRepo:
             params["path"] = path
         items = self._request(f"{self._repo()}/commits?{urllib.parse.urlencode(params)}")
         commits = []
-        for item in items[:limit]:
-            files = [
-                f["filename"]
-                for f in self._request(f"{self._repo()}/commits/{item['sha']}").get("files", [])
-            ]
-            commits.append(
-                {"sha": item["sha"], "author": item["commit"]["author"]["name"],
-                 "date": item["commit"]["author"]["date"],
-                 "subject": item["commit"]["message"].splitlines()[0], "files": files}
-            )  # fmt: skip
+        for i, item in enumerate(items[:limit]):
+            entry = {"sha": item["sha"], "author": item["commit"]["author"]["name"],
+                     "date": item["commit"]["author"]["date"],
+                     "subject": clip(item["commit"]["message"].split("\n")[0],
+                                     MAX_SUBJECT_CHARS)}  # fmt: skip
+            if i < FILES_FOR_COMMITS:  # one request per commit: only for the newest few
+                detail = self._request(f"{self._repo()}/commits/{item['sha']}")
+                files = [clip(f["filename"], MAX_PATH_CHARS) for f in detail.get("files", [])]
+                entry |= {"files": files[:MAX_FILES], "files_total": len(files)}
+            commits.append(entry)
         return commits
 
     def show(self, commit: str) -> dict[str, Any]:
@@ -143,7 +172,11 @@ class GitHubRepo:
             "sha": data["sha"],
             "author": data["commit"]["author"]["name"],
             "date": data["commit"]["author"]["date"],
-            "message": data["commit"]["message"].strip(),
-            "files": [{"status": f["status"], "path": f["filename"]} for f in files],
+            "message": clip(data["commit"]["message"].strip(), MAX_MESSAGE_CHARS),
+            "files": [
+                {"status": f["status"], "path": clip(f["filename"], MAX_PATH_CHARS)}
+                for f in files[:MAX_FILES]
+            ],
+            "files_total": len(files),
             "diff": clip(diff, MAX_DIFF_CHARS),
         }

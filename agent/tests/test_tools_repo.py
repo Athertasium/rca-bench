@@ -27,7 +27,12 @@ def _git(repo: Path, *args: str, date: str = "2026-11-01T10:00:00+00:00", who: s
             "GIT_COMMITTER_NAME": who, "GIT_COMMITTER_EMAIL": f"{who.lower()}@example.test",
             "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}  # fmt: skip
     out = subprocess.run(  # noqa: S603 - test helper, fixed argv
-        ["git", *args]  # noqa: S607, cwd=repo, env=env, capture_output=True, text=True, check=True
+        ["git", *args],  # noqa: S607 - git from PATH
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return out.stdout
 
@@ -80,9 +85,11 @@ def test_fetch_source_windows(repo: Path) -> None:
 def test_git_blame_names_the_commit_that_changed_the_line(repo: Path) -> None:
     out = _tools(repo).git_blame(GitBlameArgs(path="apps/rag/config.py", start_line=9, end_line=10))
     first, changed = out["lines"]
-    assert first["summary"] == "initial import" and first["text"] == "line 9"
-    assert changed["author"] == "Dana" and changed["summary"] == "tune: tighten threshold"
-    assert changed["date"] == "2026-11-24T20:22:00+00:00" and changed["line"] == 10
+    assert out["commits"][first["commit"]]["summary"] == "initial import"
+    assert first["text"] == "line 9" and "note" not in out
+    info = out["commits"][changed["commit"]]
+    assert info["author"] == "Dana" and info["summary"] == "tune: tighten threshold"
+    assert info["date"] == "2026-11-24T20:22:00+00:00" and changed["line"] == 10
     assert changed["commit"] == _git(repo, "rev-parse", "HEAD").strip()
     with pytest.raises(ToolError, match="end_line must be >= start_line"):
         _tools(repo).git_blame(GitBlameArgs(path="apps/rag/config.py", start_line=5, end_line=4))
@@ -93,7 +100,8 @@ def test_recent_commits_and_show_commit(repo: Path) -> None:
     out = tools.recent_commits(RecentCommitsArgs())
     assert [c["subject"] for c in out["commits"]] == ["tune: tighten threshold", "initial import"]
     assert out["commits"][0]["files"] == ["apps/rag/config.py"]
-    assert out["repo"] == {"backend": "local git", "head": out["commits"][0]["sha"]}
+    assert out["repo"] == {"backend": "local git", "ref": "HEAD", "head": out["commits"][0]["sha"]}
+    assert out["commits"][0]["files_total"] == 1
     only_readme = tools.recent_commits(RecentCommitsArgs(path="README.md", limit=5))
     assert [c["subject"] for c in only_readme["commits"]] == ["initial import"]
     shown = tools.show_commit(ShowCommitArgs(commit=out["commits"][0]["sha"][:8].upper()))
@@ -149,12 +157,142 @@ class Missing:
 
 def test_fallback_repo(repo: Path) -> None:
     local = LocalGitRepo(repo)
-    fallback = FallbackRepo(Down(), local)  # type: ignore[arg-type]
+    fallback = FallbackRepo(Down(), local)
     assert fallback.describe()["backend"] == "local git"
     assert "MIN_SCORE = 0.9" in fallback.read("apps/rag/config.py")
     assert fallback.blame("apps/rag/config.py", 10, 10)[0]["author"] == "Dana"
     assert len(fallback.log(None, 5)) == 2
     assert fallback.show(fallback.log(None, 1)[0]["sha"])["author"] == "Dana"
-    no_fallback = FallbackRepo(Missing(), local)  # type: ignore[arg-type]
-    with pytest.raises(ToolError, match="no such file"):  # a real answer is not retried
-        no_fallback.read("x")
+    asks_local = FallbackRepo(Missing(), local)  # GitHub does not know it: ask the clone
+    assert "MIN_SCORE = 0.9" in asks_local.read("apps/rag/config.py")
+    with pytest.raises(ToolError, match="no file 'x' at HEAD"):  # both failed: local's error
+        asks_local.read("x")
+
+
+def test_a_ref_pins_the_revision(repo: Path) -> None:
+    old = RepoTools(LocalGitRepo(repo, ref="HEAD~1"))
+    out = old.fetch_source(FetchSourceArgs(path="apps/rag/config.py", line=10, context=0))
+    assert out["lines"] == ["   10  MIN_SCORE = 0.2"]
+    assert [c["subject"] for c in old.recent_commits(RecentCommitsArgs())["commits"]] == [
+        "initial import"
+    ]
+    with pytest.raises(ValueError, match="invalid ref"):
+        LocalGitRepo(repo, ref="--output=x")
+    with pytest.raises(ValueError, match="invalid ref"):
+        LocalGitRepo(repo, ref="a..b")
+
+
+def test_line_numbers_match_git_with_form_feeds(repo: Path) -> None:
+    _write(repo / "ff.txt", "one\fstill one\ntwo\x1cstill two\nthree\n")
+    _git(repo, "add", "ff.txt")
+    _git(repo, "commit", "-qm", "ff", date="2026-11-25T10:00:00+00:00")
+    tools = _tools(repo)
+    src = tools.fetch_source(FetchSourceArgs(path="ff.txt"))
+    assert src["total_lines"] == 3 and src["lines"][2] == "    3  three"
+    blame = tools.git_blame(GitBlameArgs(path="ff.txt", start_line=1, end_line=3))["lines"]
+    assert [b["line"] for b in blame] == [1, 2, 3]
+    assert blame[1]["text"] == "two\x1cstill two"
+
+
+def test_merge_commits_show_their_first_parent_changes(repo: Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "side")
+    _write(repo / "side.txt", "side\n")
+    _git(repo, "add", "side.txt")
+    _git(repo, "commit", "-qm", "side work", date="2026-11-25T10:00:00+00:00")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "merge side", "side",
+         date="2026-11-25T11:00:00+00:00")  # fmt: skip
+    tools = _tools(repo)
+    merge = tools.recent_commits(RecentCommitsArgs(limit=1))["commits"][0]
+    assert merge["subject"] == "merge side" and merge["files"] == ["side.txt"]
+    shown = tools.show_commit(ShowCommitArgs(commit=merge["sha"]))
+    assert shown["files"] == [{"status": "A", "path": "side.txt"}] and "+side" in shown["diff"]
+
+
+def test_read_refuses_trees_and_huge_files(repo: Path) -> None:
+    tools = _tools(repo)
+    with pytest.raises(ToolError, match="is a tree, not a file"):
+        tools.fetch_source(FetchSourceArgs(path="apps"))
+    _write(repo / "big.txt", "x" * 1_100_000)
+    _git(repo, "add", "big.txt")
+    _git(repo, "commit", "-qm", "big", date="2026-11-25T10:00:00+00:00")
+    with pytest.raises(ToolError, match="too large"):
+        tools.fetch_source(FetchSourceArgs(path="big.txt"))
+
+
+def test_fetch_source_rejects_contradictory_ranges(repo: Path) -> None:
+    tools = _tools(repo)
+    with pytest.raises(ToolError, match="either line"):
+        tools.fetch_source(FetchSourceArgs(path="README.md", line=1, start_line=1))
+    with pytest.raises(ToolError, match="end_line must be >= start_line"):
+        tools.fetch_source(FetchSourceArgs(path="README.md", start_line=5, end_line=2))
+
+
+def test_git_errors_hide_local_paths(repo: Path) -> None:
+    with pytest.raises(ToolError) as exc:
+        LocalGitRepo(repo).blame("apps/rag/config.py", 900, 901)
+    assert str(repo) not in str(exc.value)
+
+
+def test_blame_stays_within_budget_and_says_where_to_continue() -> None:
+    from rca_agent.tools.repo import compact_blame
+
+    rows = [{"line": n, "commit": "a" * 40, "author": "Ann", "date": "d", "summary": "s",
+             "text": "x" * 290} for n in range(1, 121)]  # fmt: skip
+    out = compact_blame("f.py", rows, requested_end=120)
+    assert 0 < len(out["lines"]) < 120 and len(out["commits"]) == 1
+    last = out["lines"][-1]["line"]
+    assert out["note"].endswith(f"from line {last + 1} for more")
+    assert "note" in compact_blame("f.py", rows[:3], requested_end=500)  # line cap hit
+
+
+def test_lone_carriage_returns_do_not_shift_line_numbers(repo: Path) -> None:
+    (repo / "cr.txt").write_bytes(b"one\rstill one\ntwo\nthree\n")
+    _git(repo, "add", "cr.txt")
+    _git(repo, "commit", "-qm", "cr", date="2026-11-25T10:00:00+00:00")
+    tools = _tools(repo)
+    src = tools.fetch_source(FetchSourceArgs(path="cr.txt"))
+    assert src["total_lines"] == 3 and src["lines"][1] == "    2  two"
+    blame = tools.git_blame(GitBlameArgs(path="cr.txt", start_line=1, end_line=3))["lines"]
+    assert [b["line"] for b in blame] == [1, 2, 3] and blame[2]["text"] == "three"
+
+
+def test_git_errors_never_show_the_local_path(tmp_path: Path) -> None:
+    plain = tmp_path / "not-a-repo-dir"
+    plain.mkdir()
+    repo = LocalGitRepo(plain)
+    assert repo._redact(f"fatal: {plain.as_posix()}/x and {plain}") == "fatal: <repo>/x and <repo>"
+
+
+class _Flaky:
+    def __init__(self, exc: Exception) -> None:
+        self.exc, self.calls = exc, 0
+
+    def read(self, path: str) -> str:
+        self.calls += 1
+        raise self.exc
+
+
+class _Local:
+    def read(self, path: str) -> str:
+        return "local"
+
+
+def test_fallback_skips_an_unavailable_primary_for_a_while() -> None:
+    from rca_agent.tools.repo import FallbackRepo, RepoUnavailable
+
+    primary = _Flaky(RepoUnavailable("down"))
+    repo = FallbackRepo(primary, _Local(), cooldown_s=60)  # type: ignore[arg-type]
+    assert repo.read("a") == "local" and repo.read("b") == "local"
+    assert primary.calls == 1
+    flaky = _Flaky(ToolError("not found"))
+    repo = FallbackRepo(flaky, _Local())  # type: ignore[arg-type]
+    assert repo.read("a") == "local" and repo.read("b") == "local"
+    assert flaky.calls == 2  # a 404 is per-call, not a reason to stop asking
+
+
+def test_fallback_survives_an_unexpected_primary_payload() -> None:
+    from rca_agent.tools.repo import FallbackRepo
+
+    repo = FallbackRepo(_Flaky(KeyError("author")), _Local())  # type: ignore[arg-type]
+    assert repo.read("a") == "local"

@@ -29,7 +29,7 @@ T0 = 1_764_000_000_000_000_000
 
 
 def _span(span_id: str, name: str, parent: str | None, **extra: Any) -> dict[str, Any]:
-    base = {
+    base: dict[str, Any] = {
         "trace_id": TRACE, "span_id": span_id, "parent_span_id": parent, "name": name,
         "kind": "internal", "status_code": "unset", "status_message": None,
         "service_name": "rag-qa", "start_ns": T0, "end_ns": T0 + 5_000_000,
@@ -59,12 +59,15 @@ CHILD_SPAN = _span(
              "attributes": {"exception.type": "ValueError", "exception.message": "m" * 400,
                             "exception.escaped": "True", "exception.stacktrace": "s" * 5000}}],
 )  # fmt: skip
-TREE = {
-    "trace": {"trace_id": TRACE, "service_name": "rag-qa", "root_span_id": ROOT,
-              "root_span_name": "rag-qa ask", "start_ns": T0, "end_ns": T0 + 9_000_000,
-              "duration_ns": 9_000_000, "start_time": "2025-11-24T16:00:00.000000000Z",
-              "span_count": 2, "error_count": 1},
-    "spans": [ROOT_SPAN, CHILD_SPAN], "truncated": False, "omitted_spans": 0,
+TREE_SUMMARY: dict[str, Any] = {
+    "trace_id": TRACE, "service_name": "rag-qa", "root_span_id": ROOT,
+    "root_span_name": "rag-qa ask", "start_ns": T0, "end_ns": T0 + 9_000_000,
+    "duration_ns": 9_000_000, "start_time": "2025-11-24T16:00:00.000000000Z",
+    "span_count": 2, "error_count": 1,
+}  # fmt: skip
+TREE: dict[str, Any] = {
+    "trace": TREE_SUMMARY, "spans": [ROOT_SPAN, CHILD_SPAN], "truncated": False,
+    "omitted_spans": 0,
 }  # fmt: skip
 
 
@@ -87,8 +90,10 @@ RESOURCE_OLD = {
     "deployment.id": "rag-qa-2026-11-16.1",
     "vcs.ref.head.revision": "def456",
 }
-OLD_SUMMARY = {**TREE["trace"], "trace_id": OLD, "start_ns": T0 - 10**9, "error_count": 0,
-               "start_time": "2025-11-24T15:59:59.000000000Z"}  # fmt: skip
+OLD_SUMMARY: dict[str, Any] = {
+    **TREE_SUMMARY, "trace_id": OLD, "start_ns": T0 - 10**9, "error_count": 0,
+    "start_time": "2025-11-24T15:59:59.000000000Z",
+}  # fmt: skip
 LOG = {"id": 1, "time_ns": T0, "observed_time_ns": T0, "time": "2025-11-24T16:00:00.000000000Z",
        "severity_number": 13, "severity_text": "WARNING", "body": "no chunk reached " + "x" * 900,
        "trace_id": TRACE, "span_id": CHILD, "service_name": "rag-qa", "scope_name": "rca_rag_qa",
@@ -152,7 +157,7 @@ def test_get_span_returns_everything_clipped() -> None:
     out = tools.get_span(GetSpanArgs(span_id=CHILD.upper()))
     assert out["attributes"]["gen_ai.input.messages"] == "x" * 500  # full, below the clip
     stack = out["events"][0]["attributes"]["exception.stacktrace"]
-    assert stack.startswith("s" * 3000) and "more chars" in stack
+    assert "chars omitted" in stack and len(stack) < 3100
     assert out["resource"]["service.version"] == "1.1.0" and out["links"] == 0
 
 
@@ -190,13 +195,16 @@ def test_deploy_meta_compares_with_the_previous_trace() -> None:
     })  # fmt: skip
     out = tools.deploy_meta(DeployMetaArgs(history=5))
     assert out["current"] == {
-        k: v for k, v in RESOURCE_NOW.items() if k != "telemetry.sdk.language"
+        "service.name": "rag-qa",
+        "service.version": "1.1.0",
+        "deployment.id": "rag-qa-2026-11-24.1",
+        "vcs.revision": "abc123",
     }
     assert out["previous_trace"]["trace_id"] == OLD
     assert out["changed_since_previous"] == [
         "deployment.id",
         "service.version",
-        "vcs.ref.head.revision",
+        "vcs.revision",
     ]
     listing = next(c for c in client.calls if c[0] == "/api/v1/traces")[1]
     assert listing == {"service": "rag-qa", "until_ns": T0 - 1, "limit": 5}
@@ -234,3 +242,30 @@ def test_query_client_over_http(http_server: Any) -> None:
     with pytest.raises(ToolError, match="query API unavailable"):
         QueryClient("http://127.0.0.1:9", timeout_s=2).get("/x")
     assert json.dumps(out)  # plain JSON
+
+
+def test_get_span_keeps_the_end_of_a_stack_trace_and_events_before_attributes() -> None:
+    stack = "Traceback\n" + "  frame\n" * 1000 + "ValueError: the real cause"
+    event = {
+        "name": "exception",
+        "time": "t",
+        "time_ns": T0,
+        "attributes": {"exception.type": "ValueError", "exception.stacktrace": stack},
+    }
+    huge = {f"gen_ai.prompt.{i}": "p" * 1900 for i in range(10)}
+    detail = {**_detail(TRACE, CHILD_SPAN, RESOURCE_NOW), "events": [event],
+              "attributes": {**huge, "rag.min_score": 0.9}}  # fmt: skip
+    tools, _ = _tools(**{f"/api/v1/traces/{TRACE}/spans/{CHILD}": detail})
+    out = tools.get_span(GetSpanArgs(span_id=CHILD))
+    kept = out["events"][0]["attributes"]["exception.stacktrace"]
+    assert kept.startswith("Traceback") and kept.endswith("ValueError: the real cause")
+    assert out["attributes"]["rag.min_score"] == 0.9  # short ones always fit
+    assert out["omitted_attributes"] and len(json.dumps(out)) < 12_000
+    assert list(out).index("events") < list(out).index("attributes")
+
+
+def test_list_budget_skips_an_oversized_item() -> None:
+    from rca_agent.tools.traces import _within_budget
+
+    items = [{"a": "x" * 50}, {"b": "y" * 5000}, {"c": "z" * 50}]
+    assert _within_budget(items, budget=500, limit=10) == [items[0], items[2]]

@@ -56,6 +56,16 @@ def clip(text: str, limit: int) -> str:
     return f"{text[:limit]}… [{len(text) - limit} more chars]"
 
 
+def clip_middle(text: str, limit: int) -> str:
+    """`text` cut to `limit` characters keeping head and tail (stack traces end in the
+    raising frame)."""
+    if len(text) <= limit:
+        return text
+    head = limit // 3
+    tail = limit - head
+    return f"{text[:head]}… [{len(text) - limit} chars omitted] …{text[-tail:]}"
+
+
 def compact_value(value: Any, text_limit: int = 300, list_limit: int = 20) -> Any:
     """A JSON value with long strings clipped and long lists shortened."""
     if isinstance(value, str):
@@ -100,6 +110,8 @@ class ToolBox:
             args = tool.input_model.model_validate(dict(arguments))
         except ValidationError as err:
             return ToolResult(f"invalid arguments for {name}: {_validation_problems(err)}", True)
+        except (TypeError, ValueError):
+            return ToolResult(f"invalid arguments for {name}: expected a JSON object", True)
         try:
             result = tool.handler(args)
         except ToolError as err:
