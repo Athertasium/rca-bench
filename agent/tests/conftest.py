@@ -25,7 +25,11 @@ class _Server:
             def _handle(self, method: str) -> None:
                 parts = urlsplit(self.path)
                 length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(length)) if length else None
+                raw = self.rfile.read(length) if length else b""
+                try:
+                    body: Any = json.loads(raw) if raw else None
+                except ValueError:  # e.g. OTLP protobuf: keep the bytes
+                    body = raw
                 query = parse_qs(parts.query)
                 server.requests.append((method, parts.path, query, body, dict(self.headers)))
                 status, payload = server.route(method, parts.path, query, body)

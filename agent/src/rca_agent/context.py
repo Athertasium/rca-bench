@@ -25,6 +25,7 @@ class TraceContext:
     revision: str | None = None
     service: str | None = None
     omitted_spans: int = 0  # spans the query API left out (cannot be cited)
+    root_span_id: str | None = None
 
 
 def load_trace_context(client: QueryClient, trace_id: str) -> TraceContext:
@@ -45,4 +46,5 @@ def load_trace_context(client: QueryClient, trace_id: str) -> TraceContext:
         revision=revision,
         service=trace.get("service_name"),
         omitted_spans=int(tree.get("omitted_spans") or 0),
+        root_span_id=trace.get("root_span_id"),
     )

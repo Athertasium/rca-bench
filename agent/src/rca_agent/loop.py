@@ -26,9 +26,12 @@ import logging
 import time
 import traceback
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, field
-from typing import Any, Literal
+from dataclasses import asdict, dataclass, field, replace
+from typing import TYPE_CHECKING, Any, Literal
 
+from opentelemetry.trace import SpanKind
+
+from rca_agent import telemetry
 from rca_agent.context import TraceContext
 from rca_agent.prompts import (
     CALL_CUT_OFF,
@@ -64,6 +67,9 @@ from rca_llm import (
 
 Status = Literal["reported", "invalid_report", "budget_exhausted", "llm_error", "internal_error"]
 CHARS_PER_TOKEN = 3  # conservative, for projecting the next call's input
+if TYPE_CHECKING:
+    from opentelemetry.trace import TracerProvider
+
 log = logging.getLogger(__name__)
 REPORT_SPEC_DESCRIPTION = (
     "Submit the root-cause analysis (once, when done). Rejected reports come back with "
@@ -117,6 +123,7 @@ class Investigation:
     duration_s: float
     problems: tuple[str, ...] = ()  # of the last rejected report
     error: str | None = None
+    agent_trace_id: str | None = None  # the agent's own trace (self-instrumentation)
 
     def to_dict(self) -> dict[str, Any]:
         cost = asdict(self.cost)
@@ -132,6 +139,7 @@ class Investigation:
             "duration_s": round(self.duration_s, 3),
             "problems": list(self.problems),
             "error": self.error,
+            "agent_trace_id": self.agent_trace_id,
         }
 
 
@@ -171,6 +179,7 @@ class Investigator:
         *,
         temperature: float | None = None,
         clock: Callable[[], float] = time.perf_counter,
+        tracer_provider: TracerProvider | None = None,
     ) -> None:
         if REPORT_TOOL_NAME in toolbox.names:
             raise ValueError(f"{REPORT_TOOL_NAME} is reserved for the report")
@@ -183,15 +192,23 @@ class Investigator:
         self.budget = budget or Budget()
         self.temperature = temperature
         self._clock = clock
+        self._tracer = telemetry.get_tracer(tracer_provider)
         self._state = _State(messages=[])
         report_spec = ToolSpec(REPORT_TOOL_NAME, REPORT_SPEC_DESCRIPTION, report_tool_schema())
         self.tools: tuple[ToolSpec, ...] = (*toolbox.specs(), report_spec)
 
     # --- steps --------------------------------------------------------------------------
 
-    async def _execute(self, step: int, name: str, args: Any) -> tuple[str, bool]:
+    async def _execute(
+        self, step: int, name: str, args: Any, call_id: str = ""
+    ) -> tuple[str, bool]:
         started = self._clock()
-        result = await asyncio.to_thread(self.toolbox.execute, name, args)
+        attributes = telemetry.tool_attributes(step, name, call_id)
+        with self._tracer.start_as_current_span(
+            f"execute_tool {name}", attributes=attributes
+        ) as span:
+            result = await asyncio.to_thread(self.toolbox.execute, name, args)
+            telemetry.record_tool_result(span, result.content, result.is_error)
         recorded = dict(args) if isinstance(args, Mapping) else {"_invalid": repr(args)[:200]}
         self._state.records.append(
             ToolCallRecord(step, name, recorded, result.is_error, len(result.content),
@@ -234,7 +251,14 @@ class Investigator:
         cut_off = completion.stop_reason == "max_tokens"
         for call in completion.tool_calls:
             if call.name == REPORT_TOOL_NAME:
-                report, error = self._submit(call, cut_off)
+                attributes = telemetry.tool_attributes(step, call.name, call.id)
+                with self._tracer.start_as_current_span(
+                    f"execute_tool {call.name}", attributes=attributes
+                ) as span:
+                    report, error = self._submit(call, cut_off)
+                    telemetry.set_attribute(span, "rca.report.valid", report is not None)
+                    if report is None:
+                        telemetry.record_tool_result(span, error, is_error=True)
                 if report is not None:
                     return report, results
                 results.append(ToolResultBlock(call.id, error, is_error=True))
@@ -243,7 +267,7 @@ class Investigator:
             elif cut_off:  # arguments may be truncated
                 results.append(ToolResultBlock(call.id, CALL_CUT_OFF, is_error=True))
             else:
-                content, is_error = await self._execute(step, call.name, call.input)
+                content, is_error = await self._execute(step, call.name, call.input, call.id)
                 results.append(ToolResultBlock(call.id, content, is_error=is_error))
         return None, results
 
@@ -269,6 +293,20 @@ class Investigator:
     # --- run ----------------------------------------------------------------------------
 
     async def run(self) -> Investigation:
+        """Investigate, inside the agent's own root span (see `telemetry`)."""
+        with self._tracer.start_as_current_span(
+            telemetry.AGENT_SPAN,
+            attributes=telemetry.agent_attributes(self.context, self.model),
+            links=telemetry.investigated_link(self.context),
+        ) as span:
+            result = await self._run()
+            span_context = span.get_span_context()
+            if span_context.is_valid:
+                result = replace(result, agent_trace_id=f"{span_context.trace_id:032x}")
+            telemetry.record_outcome(span, result)
+            return result
+
+    async def _run(self) -> Investigation:
         started = self._clock()
         self._state = _State(messages=[])
         try:
@@ -293,7 +331,7 @@ class Investigator:
         step = 0
         while step < budget.max_steps:
             step += 1
-            completion = await self.client.complete(self._request())
+            completion = await self._complete(step)
             state.completions.append(completion)
             state.messages.append(_assistant_turn(completion))
             report, results = await self._tool_results(step, completion)
@@ -314,6 +352,15 @@ class Investigator:
             if self._over(1.0):  # spent + the projected next call
                 return self._finish(started, "budget_exhausted", None, error="token/cost budget")
         return self._finish(started, "budget_exhausted", None, error="step budget")
+
+    async def _complete(self, step: int) -> Completion:
+        attributes = telemetry.chat_attributes(self.model, step, self.budget.max_output_tokens)
+        with self._tracer.start_as_current_span(
+            f"chat {self.model}", kind=SpanKind.CLIENT, attributes=attributes
+        ) as span:
+            completion = await self.client.complete(self._request())
+            telemetry.record_completion(span, completion)
+            return completion
 
     def _request(self) -> CompletionRequest:
         return CompletionRequest(

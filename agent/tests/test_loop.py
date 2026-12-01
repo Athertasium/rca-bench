@@ -1,9 +1,14 @@
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import SpanKind, StatusCode
 from pydantic import Field
 
 from rca_agent.context import TraceContext
@@ -16,6 +21,7 @@ from rca_agent.prompts import (
     REPORT_CUT_OFF,
 )
 from rca_agent.report import REPORT_TOOL_NAME
+from rca_agent.telemetry import AGENT_SPAN, investigated_link, setup_tracing
 from rca_agent.tools import Tool, ToolBox
 from rca_agent.tools.base import ToolInput
 from rca_llm import (
@@ -311,3 +317,130 @@ def test_report_tool_name_is_reserved() -> None:
     client = LLMClient(FakeProvider([]), PriceTable.default())
     with pytest.raises(ValueError, match="reserved"):
         Investigator(client, MODEL, box, CONTEXT)
+
+
+# --- self-instrumentation (4.4) ---------------------------------------------------------
+
+CONTEXT_WITH_ROOT = replace(CONTEXT, root_span_id=ROOT)
+
+
+def traced_run(script: list[Any]) -> tuple[Investigation, list[ReadableSpan]]:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    client = LLMClient(FakeProvider(script), PriceTable.default(), sleep=_no_sleep)
+    investigator = Investigator(
+        client, MODEL, _toolbox([]), CONTEXT_WITH_ROOT, tracer_provider=provider
+    )
+    result = asyncio.run(investigator.run())
+    provider.shutdown()
+    return result, list(exporter.get_finished_spans())
+
+
+def _by_name(spans: list[ReadableSpan]) -> dict[str, list[ReadableSpan]]:
+    out: dict[str, list[ReadableSpan]] = {}
+    for span in spans:
+        out.setdefault(span.name, []).append(span)
+    return out
+
+
+def test_an_investigation_is_one_trace() -> None:
+    bad = report(evidence=[{"claim": "x", "span_ids": ["f" * 16]}])
+    result, spans = traced_run([
+        say(call("get_logs", {"span_id": CHILD})),
+        say(submit(bad)),
+        say(submit(report(), cid="r2")),
+    ])  # fmt: skip
+    names = _by_name(spans)
+    (root,) = names[AGENT_SPAN]
+    assert len(names[f"chat {MODEL}"]) == 3
+    assert len(names["execute_tool get_trace"]) == 1 and len(names["execute_tool get_logs"]) == 1
+    assert len(names["execute_tool submit_report"]) == 2
+    assert {s.context.trace_id for s in spans} == {root.context.trace_id}
+    assert all(s.parent and s.parent.span_id == root.context.span_id for s in spans if s != root)
+    assert result.agent_trace_id == f"{root.context.trace_id:032x}"
+
+    attrs = root.attributes or {}
+    assert attrs["rca.status"] == "reported" and attrs["rca.steps"] == 3
+    assert attrs["rca.investigated.trace_id"] == TRACE
+    assert attrs["rca.total_cost_usd"] == round(result.cost.cost_usd, 6) > 0
+    assert attrs["rca.usage.input_tokens"] == result.cost.usage.total_input_tokens
+    assert "gen_ai.usage.input_tokens" not in attrs and "rca.cost_usd" not in attrs
+    assert attrs["rca.report.category"] == "misconfiguration"
+    assert root.status.status_code == StatusCode.UNSET
+    (link,) = root.links
+    assert f"{link.context.trace_id:032x}" == TRACE and f"{link.context.span_id:016x}" == ROOT
+
+
+def test_chat_and_tool_spans_carry_usage_and_results() -> None:
+    bad = report(top3=[])
+    _, spans = traced_run([say(call("get_logs", {"span_id": "x"})), say(submit(bad)),
+                           say(submit(report(), cid="r2"))])  # fmt: skip
+    names = _by_name(spans)
+    chat = names[f"chat {MODEL}"][0]
+    assert chat.kind == SpanKind.CLIENT
+    attrs = chat.attributes or {}
+    assert attrs["gen_ai.usage.input_tokens"] == 1000 and attrs["gen_ai.usage.output_tokens"] == 200
+    assert attrs["gen_ai.response.finish_reasons"] == ("tool_use",)
+    cost = attrs["rca.cost_usd"]
+    assert attrs["rca.llm.tool_calls"] == ("get_logs",) and isinstance(cost, float) and cost > 0
+    tool = names["execute_tool get_logs"][0]
+    assert tool.status.status_code == StatusCode.UNSET  # bad arguments, handled
+    assert (tool.attributes or {})["rca.tool.is_error"] is True
+    assert (tool.attributes or {})["gen_ai.tool.call.id"] == "t1"
+    rejected, accepted = names["execute_tool submit_report"]
+    assert (rejected.attributes or {})["rca.report.valid"] is False
+    assert rejected.status.status_code == StatusCode.UNSET
+    assert (accepted.attributes or {})["rca.report.valid"] is True
+
+
+def test_failed_investigations_are_error_spans() -> None:
+    result, spans = traced_run([say(call("get_logs", {"span_id": CHILD})), PermanentError("x")])
+    names = _by_name(spans)
+    (root,) = names[AGENT_SPAN]
+    assert result.status == "llm_error" and root.status.status_code == StatusCode.ERROR
+    assert (root.attributes or {})["error.type"] == "llm_error"
+    failed_chat = names[f"chat {MODEL}"][1]
+    assert failed_chat.status.status_code == StatusCode.ERROR
+    assert any(e.name == "exception" for e in failed_chat.events)
+
+
+def test_without_a_provider_nothing_is_traced() -> None:
+    client = LLMClient(FakeProvider([say(submit(report()))]), PriceTable.default())
+    result = asyncio.run(Investigator(client, MODEL, _toolbox([]), CONTEXT).run())
+    assert result.status == "reported" and result.agent_trace_id is None
+
+
+def test_setup_tracing_exports_otlp_to_the_collector(http_server: Any) -> None:
+    http_server.route = lambda method, path, query, body: (200, {})
+    provider = setup_tracing(http_server.url + "/")
+    provider.get_tracer("t").start_span("hello").end()
+    provider.shutdown()
+    method, path, _, _, headers = http_server.requests[0]
+    assert (method, path) == ("POST", "/v1/traces")
+    lowered = {k.lower(): v for k, v in headers.items()}
+    assert lowered["content-type"] == "application/x-protobuf"
+
+
+@pytest.mark.parametrize("root_span_id", [None, ROOT])
+def test_link_only_when_the_root_is_known(root_span_id: str | None) -> None:
+    links = investigated_link(replace(CONTEXT, root_span_id=root_span_id))
+    assert len(links) == (1 if root_span_id else 0)
+
+
+def test_telemetry_failures_never_change_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*args: Any, **kwargs: Any) -> None:
+        raise ValueError("bad attribute")
+
+    bad_root = replace(CONTEXT, root_span_id="not-hex")
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    client = LLMClient(FakeProvider([say(call("get_logs", {"span_id": CHILD})),
+                                     say(submit(report()))]), PriceTable.default())  # fmt: skip
+    from opentelemetry.sdk.trace import Span as SdkSpan
+
+    monkeypatch.setattr(SdkSpan, "set_attributes", boom)
+    investigator = Investigator(client, MODEL, _toolbox([]), bad_root, tracer_provider=provider)
+    result = asyncio.run(investigator.run())
+    assert result.status == "reported" and len(result.tool_calls) == 2

@@ -19,17 +19,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
 
 import redis
 from run_apps import as_url
-from run_smoke import REDIS_URL, ROOT, SmokeError, check, services, throwaway_db
+from run_smoke import REDIS_URL, ROOT, SmokeError, check, fetch_trace, services, throwaway_db
 
 from rca_agent.cli import pinned_repo
 from rca_agent.context import load_trace_context
 from rca_agent.loop import Investigator
+from rca_agent.telemetry import AGENT_SPAN, SERVICE_NAME, setup_tracing
 from rca_agent.tools import build_toolbox
 from rca_agent.tools.repo import LocalGitRepo
 from rca_agent.tools.traces import QueryClient
@@ -86,8 +88,11 @@ def _force_remove(func: Any, path: str, _exc: BaseException) -> None:
     func(path)
 
 
-def investigate_scripted(query_url: str, checkout: Path, truth: dict[str, Any]) -> None:
-    """The loop (4.3) end to end on the real trace: scripted model, real tools, real ids."""
+def investigate_scripted(
+    query_url: str, collector_url: str, checkout: Path, truth: dict[str, Any]
+) -> None:
+    """The loop (4.3) end to end on the real trace: scripted model, real tools, real ids;
+    its own run traced to the collector (4.4)."""
     query = QueryClient(query_url)
     context = load_trace_context(query, truth["trace_id"])
     check(context.revision == truth["repo"]["head"], f"context revision {context.revision}")
@@ -114,7 +119,10 @@ def investigate_scripted(query_url: str, checkout: Path, truth: dict[str, Any]) 
     ]  # fmt: skip
     client = LLMClient(FakeProvider(script), PriceTable.default())
     toolbox = build_toolbox(query, context.trace_id, repo)
-    result = asyncio.run(Investigator(client, MODEL, toolbox, context).run())
+    provider = setup_tracing(collector_url)
+    investigator = Investigator(client, MODEL, toolbox, context, tracer_provider=provider)
+    result = asyncio.run(investigator.run())
+    provider.shutdown()
     check(result.status == "reported", f"loop: {result.status} {result.problems}")
     check(not any(c.is_error for c in result.tool_calls), f"tool errors: {result.tool_calls}")
     check(result.report is not None and result.report.culprit.commit == fault_commit, "culprit")
@@ -122,6 +130,33 @@ def investigate_scripted(query_url: str, checkout: Path, truth: dict[str, Any]) 
         f"  ok  loop            {result.status}, {len(result.tool_calls)} tool calls, "
         f"${result.cost.cost_usd:.4f}"
     )
+    check_agent_trace(query_url, result)
+
+
+def check_agent_trace(query_url: str, result: Any) -> None:
+    """The agent's own trace: root + one chat per step + one span per tool run + report."""
+    check(result.agent_trace_id is not None, "the run has no agent trace id")
+    expected = 1 + result.steps + len(result.tool_calls) + result.report_attempts
+    tree = fetch_trace(query_url, result.agent_trace_id, expected)
+    spans = {s["name"]: s for s in tree["spans"]}
+    check(len(tree["spans"]) == expected, f"agent trace has {len(tree['spans'])} spans")
+    check(tree["trace"]["service_name"] == SERVICE_NAME, f"service {tree['trace']}")
+    root = spans[AGENT_SPAN]
+    detail = json.loads(
+        urllib.request.urlopen(  # noqa: S310 - local query API
+            f"{query_url}/api/v1/traces/{result.agent_trace_id}/spans/{root['span_id']}"
+        ).read()
+    )
+    attrs = detail["attributes"]
+    check(attrs["rca.status"] == "reported", f"root status {attrs}")
+    cost = attrs["rca.total_cost_usd"]
+    check(cost == round(result.cost.cost_usd, 6), "cost differs from result")
+    check(attrs["rca.duration_s"] == round(result.duration_s, 3), "duration differs")
+    check(attrs["rca.investigated.trace_id"] == result.trace_id, "investigated trace id")
+    check(detail["links"] and detail["links"][0]["trace_id"] == result.trace_id, "no link")
+    check(f"chat {MODEL}" in spans and "execute_tool submit_report" in spans, f"{list(spans)}")
+    check(spans[f"chat {MODEL}"]["facts"].get("gen_ai_request_model") == MODEL, "chat facts")
+    print(f"  ok  agent trace     {expected} spans, ${cost:.4f}, {attrs['rca.duration_s']}s")
 
 
 def main() -> int:
@@ -149,7 +184,7 @@ def main() -> int:
                 capture_output=True, text=True, check=True,
             ).stdout.strip()  # fmt: skip
             investigate(svc.query_url, Path(checkout), truth)
-            investigate_scripted(svc.query_url, Path(checkout), truth)
+            investigate_scripted(svc.query_url, svc.collector_url, Path(checkout), truth)
     except SmokeError as err:
         print(f"TOOLS SMOKE FAILED: {err}\n  logs: {logs}", file=sys.stderr)
         return 1

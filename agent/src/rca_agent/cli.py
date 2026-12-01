@@ -17,9 +17,11 @@ import dataclasses
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from rca_agent.context import TraceContext, load_trace_context
 from rca_agent.loop import Budget, Investigation, Investigator, dumps
+from rca_agent.telemetry import setup_tracing
 from rca_agent.tools import GitHubConfig, ToolError, build_toolbox
 from rca_agent.tools.github import GitHubRepo
 from rca_agent.tools.repo import FallbackRepo, LocalGitRepo, Repo
@@ -75,6 +77,12 @@ def _parser() -> argparse.ArgumentParser:
     inv.add_argument("--max-cost", type=float, default=None, help="USD")
     inv.add_argument("--temperature", type=float, default=None)
     inv.add_argument("--out", type=Path, help="write the result JSON here (default stdout)")
+    inv.add_argument(
+        "--otlp-endpoint",
+        default=os.environ.get("RCA_AGENT_OTLP_ENDPOINT") or None,
+        help="trace the agent's own run to this collector (e.g. http://127.0.0.1:4318); "
+        "default $RCA_AGENT_OTLP_ENDPOINT, else not traced",
+    )
     return parser
 
 
@@ -85,14 +93,30 @@ async def investigate(
     model = args.model or settings.model
     budget = Budget(max_steps=args.max_steps, max_tokens=args.max_tokens,
                     max_cost_usd=args.max_cost)  # fmt: skip
-    async with build_client(settings) as client:
-        if not client.has_price(model):
-            _warn(f"no price for model {model!r}: cost will be missing")
-        toolbox = build_toolbox(query, context.trace_id, repo)
-        investigator = Investigator(
-            client, model, toolbox, context, budget, temperature=args.temperature
-        )
-        return await investigator.run()
+    provider = setup_tracing(args.otlp_endpoint) if args.otlp_endpoint else None
+    try:
+        async with build_client(settings) as client:
+            if not client.has_price(model):
+                _warn(f"no price for model {model!r}: cost will be missing")
+            toolbox = build_toolbox(query, context.trace_id, repo)
+            investigator = Investigator(
+                client, model, toolbox, context, budget,
+                temperature=args.temperature, tracer_provider=provider,
+            )  # fmt: skip
+            return await investigator.run()
+    finally:
+        if provider is not None:
+            _flush(provider)
+
+
+def _flush(provider: Any) -> None:
+    """Export the agent's spans; a collector that is down only costs a warning."""
+    try:
+        if not provider.force_flush(timeout_millis=3000):
+            _warn("agent trace not exported (collector unreachable?)")
+        provider.shutdown()
+    except Exception as err:
+        _warn(f"agent trace export failed: {type(err).__name__}: {err}")
 
 
 def main(argv: list[str] | None = None) -> int:

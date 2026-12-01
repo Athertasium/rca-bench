@@ -1154,6 +1154,9 @@ version = "0.1.0"
 source = { editable = "agent" }
 dependencies = [
     { name = "annotated-types" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
     { name = "pydantic" },
     { name = "rca-llm" },
 ]
@@ -1161,6 +1164,9 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "annotated-types", specifier = ">=0.7" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "rca-llm", editable = "llm" },
 ]

@@ -5,6 +5,9 @@ description = "Root-cause-analysis agent over OpenTelemetry traces: span-cited r
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "annotated-types>=0.7",
+    "opentelemetry-api>=1.45",
+    "opentelemetry-exporter-otlp-proto-http>=1.45",
+    "opentelemetry-sdk>=1.45",
     "pydantic>=2.9",
     "rca-llm",
 ]
