@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "annotated-types>=0.7",
     "pydantic>=2.9",
+    "rca-llm",
 ]
 
 [build-system]

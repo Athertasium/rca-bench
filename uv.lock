@@ -1155,12 +1155,14 @@ source = { editable = "agent" }
 dependencies = [
     { name = "annotated-types" },
     { name = "pydantic" },
+    { name = "rca-llm" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "annotated-types", specifier = ">=0.7" },
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "rca-llm", editable = "llm" },
 ]
 
 [[package]]

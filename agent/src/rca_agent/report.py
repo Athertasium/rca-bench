@@ -22,7 +22,6 @@ once as `location: message` lines, so the agent can be asked to fix its report.
 
 from __future__ import annotations
 
-import copy
 import re
 from collections.abc import Collection, Mapping
 from enum import StrEnum
@@ -43,6 +42,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from rca_agent.schema import inline_refs
 
 REPORT_TOOL_NAME = "submit_report"
 MAX_TEXT = 2000
@@ -335,33 +336,7 @@ def parse_report_schema_only(data: Any) -> RcaReport:
     return _validate(data, {})
 
 
-def _inline(node: Any, defs: Mapping[str, Any], stack: tuple[str, ...] = ()) -> Any:
-    """Replace `$ref`s by their definitions and drop schema titles (not property names)."""
-    if isinstance(node, list):
-        return [_inline(v, defs, stack) for v in node]
-    if not isinstance(node, dict):
-        return node
-    ref = node.get("$ref")
-    if isinstance(ref, str) and ref.startswith("#/$defs/"):
-        name = ref.removeprefix("#/$defs/")
-        if name in stack:
-            raise ValueError(f"recursive schema reference {' -> '.join((*stack, name))}")
-        target = _inline(copy.deepcopy(defs[name]), defs, (*stack, name))
-        extra = {k: _inline(v, defs, stack) for k, v in node.items() if k != "$ref"}
-        return {**target, **extra}
-    out: dict[str, Any] = {}
-    for key, value in node.items():
-        if key in ("$defs", "title"):
-            continue
-        if key == "properties" and isinstance(value, dict):
-            out[key] = {name: _inline(sub, defs, stack) for name, sub in value.items()}
-        else:
-            out[key] = _inline(value, defs, stack)
-    return out
-
-
 def report_tool_schema() -> dict[str, Any]:
     """The report's JSON schema with every $ref inlined (input schema of a report tool)."""
     schema = RcaReport.model_json_schema(mode="validation")
-    inlined: dict[str, Any] = _inline(schema, schema.get("$defs", {}))
-    return inlined
+    return inline_refs(schema)

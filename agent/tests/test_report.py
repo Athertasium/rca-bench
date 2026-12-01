@@ -5,7 +5,7 @@ from typing import Any
 import jsonschema
 import pytest
 
-from rca_agent import report as report_module
+from rca_agent import schema as schema_module
 from rca_agent.report import (
     REPORT_TOOL_NAME,
     Category,
@@ -321,9 +321,9 @@ def test_inline_keeps_properties_named_title_and_rejects_cycles() -> None:
         "properties": {"title": {"title": "Title", "type": "string"}, "n": {"$ref": "#/$defs/N"}},
         "$defs": {"N": {"title": "N", "type": "integer"}},
     }
-    assert report_module._inline(schema, schema["$defs"]) == {
+    assert schema_module._inline(schema, schema["$defs"]) == {
         "properties": {"title": {"type": "string"}, "n": {"type": "integer"}}
     }
     loop: dict[str, Any] = {"A": {"properties": {"a": {"$ref": "#/$defs/A"}}}}
     with pytest.raises(ValueError, match="recursive schema reference A -> A"):
-        report_module._inline({"$ref": "#/$defs/A"}, loop)
+        schema_module._inline({"$ref": "#/$defs/A"}, loop)
