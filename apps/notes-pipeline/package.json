@@ -1,0 +1,40 @@
+{
+  "name": "rca-notes-pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Target app: meeting transcript -> summary -> action items -> Postgres -> webhook, OTel-instrumented (TypeScript, run by Node's type stripping).",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "bin": {
+    "notes-pipeline": "src/cli.ts"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "format": "prettier --write src test",
+    "lint": "prettier --check src test && tsc --noEmit -p .",
+    "coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/**\" \"test/**/*.test.ts\"",
+    "test:tap": "node --test --test-concurrency=1 --test-reporter=tap \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.1.1",
+    "@opentelemetry/exporter-logs-otlp-proto": "0.301.2",
+    "@opentelemetry/exporter-trace-otlp-proto": "0.301.2",
+    "@opentelemetry/resources": "3.1.1",
+    "@opentelemetry/sdk-logs": "3.1.1",
+    "@opentelemetry/sdk-trace": "3.1.1",
+    "openai": "7.65.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
+  }
+}

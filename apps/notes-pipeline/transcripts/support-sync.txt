@@ -1,0 +1,8 @@
+# Title: Support weekly sync
+# Date: 2026-11-26
+Ines: Refund requests are up twelve percent, mostly battery complaints.
+Ravi: Most of them misread the battery life in max mode.
+Ravi: I will publish a battery FAQ by December 5.
+Ines: I will go through the refund backlog this week and flag anything older than 14 days.
+Ravi: We should also add the FAQ link to the order confirmation email.
+Ines: Agreed, but that needs the web team, so it stays open for now.

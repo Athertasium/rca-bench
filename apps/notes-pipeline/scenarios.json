@@ -1,0 +1,93 @@
+{
+  "app": "notes-pipeline",
+  "setup": [],
+  "scenarios": [
+    {
+      "id": "launch-review",
+      "description": "Three action items, one without a due date.",
+      "command": "run",
+      "transcript": "launch-review",
+      "expect": {
+        "contains": {
+          "summary": [
+            "December 8"
+          ]
+        },
+        "equals": {
+          "stored": true,
+          "notified": true,
+          "actions": [
+            {
+              "owner": "Tomas",
+              "task": "Update the pricing page with the S2 Pro price",
+              "due": "2026-11-28"
+            },
+            {
+              "owner": "Jun",
+              "task": "Ship the docking firmware fix after QA sign-off",
+              "due": "2026-12-02"
+            },
+            {
+              "owner": "Mara",
+              "task": "Send the press kit to retail partners once the fix is confirmed",
+              "due": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "support-sync",
+      "description": "Two action items.",
+      "command": "run",
+      "transcript": "support-sync",
+      "expect": {
+        "contains": {
+          "summary": [
+            "battery FAQ"
+          ]
+        },
+        "equals": {
+          "stored": true,
+          "notified": true,
+          "actions": [
+            {
+              "owner": "Ravi",
+              "task": "Publish a battery FAQ",
+              "due": "2026-12-05"
+            },
+            {
+              "owner": "Ines",
+              "task": "Review the refund backlog and flag requests older than 14 days",
+              "due": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "warehouse-retro",
+      "description": "A single action item.",
+      "command": "run",
+      "transcript": "warehouse-retro",
+      "expect": {
+        "contains": {
+          "summary": [
+            "97 percent"
+          ]
+        },
+        "equals": {
+          "stored": true,
+          "notified": true,
+          "actions": [
+            {
+              "owner": "Pieter",
+              "task": "Ask the carrier for a later fixed pickup slot",
+              "due": "2026-12-10"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

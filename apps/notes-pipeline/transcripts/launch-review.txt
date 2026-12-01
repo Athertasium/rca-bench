@@ -1,0 +1,9 @@
+# Title: Lumen Home S2 Pro launch review
+# Date: 2026-11-24
+Mara: Launch is still set for December 8. Where are we on pricing?
+Tomas: The pricing page still shows the old S2 price. I will update it by Friday, November 28.
+Jun: The docking firmware bug is reproducible on about two percent of units.
+Jun: I can ship a fix by December 2 if QA signs off.
+Mara: Good. I will send the press kit to our retail partners once the fix is confirmed.
+Tomas: Open question: do we keep the launch discount for pre-orders?
+Mara: Let us decide that next week.

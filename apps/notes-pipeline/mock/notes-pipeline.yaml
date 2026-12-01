@@ -1,0 +1,62 @@
+# mock-llm replies for apps/notes-pipeline (load with MOCK_LLM_CONFIG=...;apps/notes-pipeline/mock).
+# Each transcript gets a summary rule (summarizer system prompt) and an extraction rule
+# (extractor system prompt, JSON). Rules match the transcript title in the user message.
+# Owners/dates are consistent with transcripts/*.txt. First match wins, so the
+# catch-alls (unknown transcripts) come last.
+chat:
+  # --- launch-review ---------------------------------------------------------------
+  - id: notes-launch-summary
+    match: {system_contains: "you summarize meeting transcripts", contains: "title: lumen home s2 pro launch review"}
+    reply:
+      content: >-
+        The S2 Pro launch stays on December 8, pending a fix for a docking firmware bug
+        that affects about two percent of units. The pricing page still needs the new
+        price. Whether to keep the pre-order launch discount is open until next week.
+  - id: notes-launch-actions
+    match: {system_contains: "you extract action items", contains: "title: lumen home s2 pro launch review"}
+    reply:
+      content: >-
+        {"actions": [
+        {"owner": "Tomas", "task": "Update the pricing page with the S2 Pro price", "due": "2026-11-28"},
+        {"owner": "Jun", "task": "Ship the docking firmware fix after QA sign-off", "due": "2026-12-02"},
+        {"owner": "Mara", "task": "Send the press kit to retail partners once the fix is confirmed", "due": null}]}
+
+  # --- support-sync ----------------------------------------------------------------
+  - id: notes-support-summary
+    match: {system_contains: "you summarize meeting transcripts", contains: "title: support weekly sync"}
+    reply:
+      content: >-
+        Refund requests rose twelve percent, mostly from customers misreading battery life
+        in max mode. A battery FAQ will be published and the refund backlog reviewed.
+        Linking the FAQ from the order confirmation email is open and needs the web team.
+  - id: notes-support-actions
+    match: {system_contains: "you extract action items", contains: "title: support weekly sync"}
+    reply:
+      content: >-
+        {"actions": [
+        {"owner": "Ravi", "task": "Publish a battery FAQ", "due": "2026-12-05"},
+        {"owner": "Ines", "task": "Review the refund backlog and flag requests older than 14 days", "due": null}]}
+
+  # --- warehouse-retro -------------------------------------------------------------
+  - id: notes-warehouse-summary
+    match: {system_contains: "you summarize meeting transcripts", contains: "title: q4 warehouse retro"}
+    reply:
+      content: >-
+        Same-day dispatch held at 97 percent; both misses were late carrier pickups.
+        Packaging damage fell after the new inserts, which will be kept.
+  - id: notes-warehouse-actions
+    match: {system_contains: "you extract action items", contains: "title: q4 warehouse retro"}
+    reply:
+      content: >-
+        {"actions": [{"owner": "Pieter", "task": "Ask the carrier for a later fixed pickup slot", "due": "2026-12-10"}]}
+
+  # --- unknown transcripts -------------------------------------------------------
+  - id: notes-summary-generic
+    match: {system_contains: "you summarize meeting transcripts"}
+    reply: {content: "The meeting covered several topics; no decisions were recorded."}
+  - id: notes-actions-none
+    match: {system_contains: "you extract action items"}
+    reply: {content: '{"actions": []}'}
+
+stubs:
+  notes-webhook: {status: 202, body: {accepted: true}}
