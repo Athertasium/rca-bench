@@ -3,6 +3,7 @@ import itertools
 from typing import Any
 
 import pytest
+
 from rca_faults import traces
 from rca_faults.apps import RunResult
 from rca_faults.catalog import FaultSpec, parse_catalog

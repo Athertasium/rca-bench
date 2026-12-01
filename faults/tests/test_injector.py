@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from rca_faults import injector
 from rca_faults.apps import RunResult
 from rca_faults.catalog import Catalog, parse_catalog

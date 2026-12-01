@@ -14,7 +14,7 @@ A root-cause-analysis agent over OpenTelemetry traces, plus a small, reproducibl
 | 1 | OTLP collector: receiver → Redis stream → worker → Postgres, attribute normalization, query API, real-SDK smoke test | ✅ done |
 | 2 | Target apps: mock LLM, `rag-qa` (Python), `tool-agent` (Python + LangGraph), `notes-pipeline` (TypeScript); healthy `run --scenario` entry points | ✅ done |
 | 3 | Fault injector + ground truth (30–40 seeded faults, decoys, silent failures) | ✅ 38 faults (13 silent, 9 with decoys), fixture repo, injector + ground truth |
-| 4 | RCA agent (hand-written tool loop, span-cited reports, issue drafter) | ⏳ |
+| 4 | RCA agent (hand-written tool loop, span-cited reports, issue drafter) | 🚧 report schema done |
 | 5 | Benchmark harness, scorer, baselines | ⏳ |
 | 6 | Packaging, results, demo | ⏳ |
 
@@ -62,6 +62,7 @@ apps/rag-qa/        target app: RAG question answering over a small corpus (rca_
 apps/tool-agent/    target app: LangGraph tool-calling agent (rca_tool_agent)
 apps/notes-pipeline/ target app: TypeScript transcript → summary → action items pipeline
 faults/             fault catalog (ground truth), fault patches, fixture repo builder, injector (rca_faults)
+agent/              RCA agent: span-cited report schema so far (rca_agent)
 smoke/              end-to-end smoke tests (real SDKs; all app scenarios)
 tests/              repo-level tests and wrappers around the smoke / Node suites
 ```

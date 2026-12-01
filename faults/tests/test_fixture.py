@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 import yaml
+
 from rca_faults import cli, fixture
 from rca_faults.catalog import Catalog, check_against_repo, load_catalog, parse_catalog
 from rca_faults.fixture import FixtureError, build, checkout, load_manifest

@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 import yaml
+
 from rca_faults import cli
 from rca_faults.catalog import (
     CATALOG_FILE,

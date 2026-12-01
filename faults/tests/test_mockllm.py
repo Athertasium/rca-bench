@@ -3,8 +3,8 @@ import urllib.request
 from pathlib import Path
 
 import pytest
-from rca_faults.mockllm import MockError, MockLLM
 
+from rca_faults.mockllm import MockError, MockLLM
 from rca_mock_llm.config import parse_faults
 
 

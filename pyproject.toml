@@ -11,6 +11,7 @@ dependencies = [
     "rca-rag-qa",
     "rca-tool-agent",
     "rca-faults",
+    "rca-agent",
 ]
 
 [dependency-groups]
@@ -26,6 +27,8 @@ dev = [
     "types-protobuf>=7.35.1.20261122",
     "openai>=3.60",
     "types-PyYAML>=6.0.12",
+    "jsonschema>=4.23",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.uv]
@@ -34,7 +37,7 @@ package = false
 # Workspace members (collector, llm, agent, bench, faults, apps/*) are added
 # here as each package is created in later steps.
 [tool.uv.workspace]
-members = ["llm", "collector", "apps/mock-llm", "apps/rag-qa", "apps/tool-agent", "faults"]
+members = ["llm", "collector", "apps/mock-llm", "apps/rag-qa", "apps/tool-agent", "faults", "agent"]
 
 [tool.uv.sources]
 rca-llm = { workspace = true }
@@ -43,9 +46,10 @@ rca-mock-llm = { workspace = true }
 rca-rag-qa = { workspace = true }
 rca-tool-agent = { workspace = true }
 rca-faults = { workspace = true }
+rca-agent = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests", "apps/rag-qa/tests", "apps/tool-agent/tests", "faults/tests"]
+testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests", "apps/rag-qa/tests", "apps/tool-agent/tests", "faults/tests", "agent/tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not llm and not integration'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -67,7 +71,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC", "S"]
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["rca_llm", "rca_collector", "rca_mock_llm", "rca_rag_qa", "rca_tool_agent"]
+known-first-party = ["rca_llm", "rca_collector", "rca_mock_llm", "rca_rag_qa", "rca_tool_agent", "rca_faults", "rca_agent"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]
