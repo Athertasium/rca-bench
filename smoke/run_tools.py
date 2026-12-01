@@ -1,4 +1,4 @@
-"""The agent's tools on a real injected fault (step 4.2 done-when).
+"""The agent's tools and loop on a real injected fault (steps 4.2 / 4.3 done-when).
 
     uv run python smoke/run_tools.py
 
@@ -12,6 +12,7 @@ recorded in the ground truth. Needs `docker compose up -d`.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -26,12 +27,17 @@ import redis
 from run_apps import as_url
 from run_smoke import REDIS_URL, ROOT, SmokeError, check, services, throwaway_db
 
+from rca_agent.cli import pinned_repo
+from rca_agent.context import load_trace_context
+from rca_agent.loop import Investigator
 from rca_agent.tools import build_toolbox
 from rca_agent.tools.repo import LocalGitRepo
 from rca_agent.tools.traces import QueryClient
+from rca_llm import FakeProvider, LLMClient, PriceTable, ProviderResponse, ToolUseBlock, Usage
 
 FAULT = "rag-min-score-raised"
 CONFIG = "apps/rag-qa/src/rca_rag_qa/config.py"
+MODEL = "claude-haiku-5-5"
 
 
 def call(box: Any, tool: str, **args: Any) -> Any:
@@ -80,6 +86,44 @@ def _force_remove(func: Any, path: str, _exc: BaseException) -> None:
     func(path)
 
 
+def investigate_scripted(query_url: str, checkout: Path, truth: dict[str, Any]) -> None:
+    """The loop (4.3) end to end on the real trace: scripted model, real tools, real ids."""
+    query = QueryClient(query_url)
+    context = load_trace_context(query, truth["trace_id"])
+    check(context.revision == truth["repo"]["head"], f"context revision {context.revision}")
+    repo, ref = pinned_repo(checkout, context.revision, None)
+    check(ref == truth["repo"]["head"], f"repo pinned to {ref}")
+    retrieve = next(sid for sid, name in context.spans.items() if name == "rag.retrieve")
+    fault_commit = truth["repo"]["fault_commit"]
+    report = {
+        "root_cause": "A commit raised the retrieval threshold to 0.9; no chunk qualifies.",
+        "top3": [{"category": "misconfiguration", "statement": "min_score too high",
+                  "culprit": {"span_name": "rag.retrieve", "file": CONFIG,
+                              "symbol": "min_score", "commit": fault_commit},
+                  "span_ids": [retrieve], "confidence": 0.8}],
+        "evidence": [{"claim": "retrieval returned no chunks", "span_ids": [retrieve]}],
+        "suggested_fix": "restore min_score to 0.2",
+    }  # fmt: skip
+    usage = Usage(input_tokens=2000, output_tokens=300)
+    script = [
+        ProviderResponse(MODEL, (ToolUseBlock("t1", "get_logs", {"min_severity": 13}),
+                                 ToolUseBlock("t2", "git_blame", {"path": CONFIG,
+                                              "start_line": 1, "end_line": 40})),
+                         "tool_use", usage),
+        ProviderResponse(MODEL, (ToolUseBlock("r1", "submit_report", report),), "tool_use", usage),
+    ]  # fmt: skip
+    client = LLMClient(FakeProvider(script), PriceTable.default())
+    toolbox = build_toolbox(query, context.trace_id, repo)
+    result = asyncio.run(Investigator(client, MODEL, toolbox, context).run())
+    check(result.status == "reported", f"loop: {result.status} {result.problems}")
+    check(not any(c.is_error for c in result.tool_calls), f"tool errors: {result.tool_calls}")
+    check(result.report is not None and result.report.culprit.commit == fault_commit, "culprit")
+    print(
+        f"  ok  loop            {result.status}, {len(result.tool_calls)} tool calls, "
+        f"${result.cost.cost_usd:.4f}"
+    )
+
+
 def main() -> int:
     run_id = uuid.uuid4().hex[:8]
     stream = f"rca:tools:{run_id}"
@@ -105,6 +149,7 @@ def main() -> int:
                 capture_output=True, text=True, check=True,
             ).stdout.strip()  # fmt: skip
             investigate(svc.query_url, Path(checkout), truth)
+            investigate_scripted(svc.query_url, Path(checkout), truth)
     except SmokeError as err:
         print(f"TOOLS SMOKE FAILED: {err}\n  logs: {logs}", file=sys.stderr)
         return 1

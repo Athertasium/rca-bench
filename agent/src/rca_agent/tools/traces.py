@@ -344,7 +344,7 @@ class TraceTools:
         more = page.get("next_cursor") is not None or len(shown) < len(logs)
         return {"trace_id": tid, "logs": shown, "more": more}
 
-    def _deployment(self, trace_id: str, root_span_id: str | None) -> dict[str, Any]:
+    def deployment(self, trace_id: str, root_span_id: str | None) -> dict[str, Any]:
         if not root_span_id:
             return {}
         span = self.client.get(f"/api/v1/traces/{trace_id}/spans/{root_span_id}")
@@ -359,7 +359,7 @@ class TraceTools:
     def deploy_meta(self, args: DeployMetaArgs) -> dict[str, Any]:
         tid = self._tid(args.trace_id)
         trace = self.client.get(f"/api/v1/traces/{tid}")["trace"]
-        current = self._deployment(tid, trace.get("root_span_id"))
+        current = self.deployment(tid, trace.get("root_span_id"))
         service = trace.get("service_name")
         earlier: list[dict[str, Any]] = []
         if service and trace.get("start_ns"):
@@ -368,7 +368,7 @@ class TraceTools:
                 entry = {"trace_id": item["trace_id"], "start_time": item.get("start_time"),
                          "errors": item.get("error_count")}  # fmt: skip
                 try:
-                    entry |= self._deployment(item["trace_id"], item.get("root_span_id"))
+                    entry |= self.deployment(item["trace_id"], item.get("root_span_id"))
                 except ToolError as err:  # one unreadable trace must not hide the others
                     entry["error"] = str(err)
                 earlier.append(entry)
