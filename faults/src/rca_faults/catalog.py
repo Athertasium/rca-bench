@@ -202,9 +202,13 @@ class Catalog(_Frozen):
             raise ValueError(f"run_env keys must look like env vars: {bad}")
         return value
 
+    def app_env(self, app: str) -> dict[str, str]:
+        """The run_env of `app` ({} if it has none)."""
+        return next((dict(env) for name, env in self.run_env.items() if name == app), {})
+
     def env_for(self, fault: FaultSpec) -> dict[str, str]:
         """The environment overrides of a fault run: the app's run_env, then the fault's."""
-        return {**self.run_env.get(fault.app, {}), **fault.mechanism.env}
+        return {**self.app_env(fault.app), **fault.mechanism.env}
 
     @model_validator(mode="after")
     def _unique_ids(self) -> Self:

@@ -1197,6 +1197,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rca-mock-llm" },
+    { name = "redis" },
 ]
 
 [package.metadata]
@@ -1204,6 +1205,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rca-mock-llm", editable = "apps/mock-llm" },
+    { name = "redis", specifier = ">=5.2" },
 ]
 
 [[package]]
