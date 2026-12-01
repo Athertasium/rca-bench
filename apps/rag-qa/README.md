@@ -1,6 +1,6 @@
 # rag-qa
 
-A target app for the benchmark: retrieval-augmented question answering over a
+Retrieval-augmented question answering over a
 small fictional product handbook (`corpus/`). It runs fully offline against
 [`mock-llm`](../mock-llm) and pgvector, and every step is traced with
 OpenTelemetry.
@@ -31,7 +31,7 @@ exit code is 1 if the command failed (the trace is still flushed).
 
 `uv run rag-qa run --scenario <id>` runs a named, fixed input from
 [`scenarios.json`](scenarios.json); `uv run rag-qa run --list` lists them. This is the
-entry point the fault injector and the benchmark use. The JSON output is the
+entry point for reproducible runs and end-to-end checks. The JSON output is the
 normal command's output plus `scenario`, `expectation_met` and
 `expectation_failures`. A healthy run must produce the output in the scenario's
 `expect` block: `contains` (case-insensitive substring, or list element),
@@ -67,4 +67,4 @@ arrives as one complete span tree.
 - **`code.*` on every span.** Every span carries `code.function.name`, `code.file.path` (repo-relative) and `code.line.number` (the function's `def` line). Logs carry `code.*` too.
 - **Database spans** (`connect postgresql`, `SELECT rag_qa.chunks`, …) record the SQLSTATE as `error.type` / `db.response.status_code` on failure. Ingest has one `rag.ingest_document` span per document, carrying `rag.doc_id`.
 - **One span per LLM attempt.** The app retries itself (the SDK's retries are off), so 429s and timeouts each show up as an errored `chat …` span with `error.type` and `http.response.status_code`.
-- **Silent failures stay silent.** When no chunk reaches `min_score`, the app still answers, but logs a WARN and sets `rag.retrieved_count=0`. Citations of chunks the model was never shown are logged and recorded in `rag.invalid_citations`. Neither is a span error.
+- **Degraded answers are not errors.** When no chunk reaches `min_score`, the app still answers, but logs a WARN and sets `rag.retrieved_count=0`. Citations of chunks the model was never shown are logged and recorded in `rag.invalid_citations`. Neither is a span error.

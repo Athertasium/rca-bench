@@ -1,6 +1,6 @@
 # tool-agent
 
-A target app for the benchmark: a LangGraph tool-calling agent for the order desk of
+A LangGraph tool-calling agent for the order desk of
 the fictional Lumen Robotics. It has five tools: Postgres lookups, an HTTP API, a
 calculator and a policy search. It runs fully offline against [`mock-llm`](../mock-llm)
 (a scripted model) and every step is traced with OpenTelemetry.
@@ -50,7 +50,7 @@ exit code is 1 if the command failed (the trace is still flushed).
 
 `uv run tool-agent run --scenario <id>` runs a named, fixed input from
 [`scenarios.json`](scenarios.json); `uv run tool-agent run --list` lists them. This is the
-entry point the fault injector and the benchmark use. The JSON output is the
+entry point for reproducible runs and end-to-end checks. The JSON output is the
 normal command's output plus `scenario`, `expectation_met` and
 `expectation_failures`. A healthy run must produce the output in the scenario's
 `expect` block: `contains` (case-insensitive substring, or list element),
@@ -93,7 +93,7 @@ first and adds about 2 s to every new connection, which shows up as a slow span.
 - **Unparseable tool arguments** (`invalid_tool_calls`) get an `execute_tool` span with `error.type=invalid_tool_arguments`.
 - **Schema mismatches** surface as `ValidationError`.
 - **One `chat` span per LLM attempt.** The app retries itself (LangChain's retries are off). `error.type` is the HTTP status or the openai SDK class name (`APITimeoutError`, not LangChain's `OpenAITimeoutError` wrapper).
-- **Silent failures.** An empty `search_docs` result is a successful tool call with `tool_agent.kb.hits=0` and a WARN log.
+- **Empty results are not errors.** An empty `search_docs` result is a successful tool call with `tool_agent.kb.hits=0` and a WARN log.
 - **Token usage lives on the `chat` spans only** (`gen_ai.usage.*`), so summing over a trace is correct. The `invoke_agent` span carries the run totals as `tool_agent.usage.*`, plus `tool_agent.steps`, `tool_calls` and `tool_errors`. These are set even when the run fails, for example on `StepLimitError`.
 - **URLs are redacted.** `url.full` and HTTP error texts drop userinfo, query and fragment.
 - **Known limits:**

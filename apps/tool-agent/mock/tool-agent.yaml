@@ -12,6 +12,20 @@ chat:
     reply:
       content: "Sorry, I could not complete that because one of my lookups failed. Please try again later."
 
+  # A system prompt that discourages tool calls: the model answers from memory.
+  - id: tool-agent-usd-no-tools
+    match: {system_contains: "only use the tools when you must", contains: "order a-1001 in usd"}
+    reply:
+      content: "Order A-1001 comes to roughly USD 1,400 at the usual EUR to USD rate."
+
+  # The policy search came back empty: the model cannot confirm the return window.
+  - id: tool-agent-return-no-policy
+    match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1002 been delivered", tool_results_contain: '"results": []'}
+    reply:
+      content: >-
+        Order A-1002 (Lumen Mop Dock) was delivered on 2026-11-20, but I could not find
+        the return policy, so I cannot say whether it can still be returned.
+
   # Q: What is the total of order A-1001 in USD?   lookup_order -> get_exchange_rate -> calculator
   - id: tool-agent-usd-1-order
     match: {system_contains: "order desk assistant of lumen robotics", contains: "order a-1001 in usd", tool_results: 0}

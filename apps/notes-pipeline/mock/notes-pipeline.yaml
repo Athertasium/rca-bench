@@ -4,6 +4,15 @@
 # Owners/dates are consistent with transcripts/*.txt. First match wins, so the
 # catch-alls (unknown transcripts) come last.
 chat:
+  # An extraction prompt that asks for a bulleted list instead of JSON.
+  - id: notes-actions-bullets
+    match: {system_contains: "short bulleted list", contains: "title: lumen home s2 pro launch review"}
+    reply:
+      content: |-
+        - Tomas: Update the pricing page with the S2 Pro price (due 2026-11-28)
+        - Jun: Ship the docking firmware fix after QA sign-off (due 2026-12-02)
+        - Mara: Send the press kit to retail partners once the fix is confirmed
+
   # --- launch-review ---------------------------------------------------------------
   - id: notes-launch-summary
     match: {system_contains: "you summarize meeting transcripts", contains: "title: lumen home s2 pro launch review"}

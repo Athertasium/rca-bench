@@ -1,4 +1,4 @@
-"""Settings from environment variables (every knob a fault might turn lives here)."""
+"""Settings from environment variables (all runtime knobs live here)."""
 
 from __future__ import annotations
 

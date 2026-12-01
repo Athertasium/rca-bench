@@ -115,7 +115,7 @@ class Toolbox:
         span.set_attribute("tool_agent.kb.sections", len(self._sections))
         span.set_attribute("tool_agent.kb.hits", len(hits))
         if not hits:
-            # Deliberately not an error: the model gets an empty result (silent failure).
+            # Deliberately not an error: the model gets an empty result.
             log.warning("search_docs found nothing for %r", query[:200])
         return {
             "results": [

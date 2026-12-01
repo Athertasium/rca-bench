@@ -113,7 +113,7 @@ class RagPipeline:
         if not candidates:
             log.warning("the index is empty; answering without context")
         elif not kept:
-            # Deliberately not an error: the pipeline answers anyway (silent failure).
+            # Deliberately not an error: the pipeline answers anyway.
             log.warning(
                 "no chunk reached min_score %.2f (%d candidates); answering without context",
                 self.settings.min_score,

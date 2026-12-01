@@ -1,8 +1,8 @@
 // Named, reproducible inputs for `notes-pipeline run --scenario ID` (apps/notes-pipeline/scenarios.json).
 //
 // A scenario is one CLI command with fixed arguments plus the output a healthy run must
-// produce. The fault injector (Phase 3) runs scenarios and uses the expectation check to
-// tell a healthy run from a wrong-output one. Same format as the Python apps.
+// produce. The expectation check tells a healthy run from a wrong-output one. Same
+// format as the Python apps.
 //
 // `expect` operators (all must hold):
 //   contains  {field: [needle, ...]}  string field: case-insensitive substring;

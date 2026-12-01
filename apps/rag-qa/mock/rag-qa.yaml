@@ -2,6 +2,13 @@
 # Rules match the question line of the RAG prompt; answers cite real chunk ids
 # (chunk_size 300). First match wins, so the catch-all comes last.
 chat:
+  # How the model reacts to other prompts (only code changes produce these phrases).
+  - id: rag-qa-warranty-uncited
+    match: {system_contains: "do not mention source ids", contains: "question: how long is the warranty"}
+    reply:
+      content: >-
+        Lumen Robotics home robots come with a two-year limited warranty that starts on
+        the delivery date.
   - id: rag-qa-warranty
     match: {system_contains: "lumen robotics", contains: "question: how long is the warranty"}
     reply:

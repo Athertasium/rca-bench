@@ -65,7 +65,7 @@ export const extractActions = traced(
     span?.setAttribute("notes.actions_dropped", parsed.dropped);
     span?.setAttribute("notes.unknown_owners", [...parsed.unknownOwners]);
     span?.setAttribute("notes.invalid_due_dates", parsed.invalidDue);
-    // Deliberately not span errors: the pipeline stores what it got (silent failures).
+    // Deliberately not span errors: the pipeline stores what it got.
     if (parsed.actions.length === 0) log.warn(`no action items extracted from ${transcript.id}`);
     if (parsed.dropped) log.warn(`dropped ${parsed.dropped} action item(s) without owner or task`);
     if (parsed.unknownOwners.length) {

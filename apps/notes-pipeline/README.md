@@ -1,6 +1,6 @@
 # notes-pipeline
 
-A target app for the benchmark, written in TypeScript and run on Node. It turns a
+A service written in TypeScript and run on Node. It turns a
 meeting transcript into a summary and action items, stores them in Postgres and
 notifies a webhook. It runs fully offline against [`mock-llm`](../mock-llm) and is
 traced with the OpenTelemetry JS SDK (3.x), exporting OTLP/HTTP protobuf.
@@ -40,7 +40,7 @@ collector only prints a warning on stderr.
 
 `node apps/notes-pipeline/src/cli.ts run --scenario <id>` runs a named, fixed input from
 [`scenarios.json`](scenarios.json); `node apps/notes-pipeline/src/cli.ts run --list` lists them. This is the
-entry point the fault injector and the benchmark use. The JSON output is the
+entry point for reproducible runs and end-to-end checks. The JSON output is the
 normal command's output plus `scenario`, `expectation_met` and
 `expectation_failures`. A healthy run must produce the output in the scenario's
 `expect` block: `contains` (case-insensitive substring, or list element),
@@ -105,7 +105,7 @@ Tomas: I will update the pricing page by Friday.
   - **Bad action items** are dropped or repaired with WARN logs and `notes.*` counters on `notes.extract_actions`: no owner or task, an owner who never spoke, a due date that is not `YYYY-MM-DD`. These are not span errors.
 - **URLs are redacted.** `url.full` and error texts drop userinfo, query, fragment and token-like path segments (Slack-style webhook secrets become `REDACTED`).
 - **Known limits:**
-  - `ensureSchema` runs `CREATE … IF NOT EXISTS` on every run, so concurrent first runs can race. The benchmark runs serially.
+  - `ensureSchema` runs `CREATE … IF NOT EXISTS` on every run, so concurrent first runs can race. Run the CLI serially.
   - A malformed `# Date:` header is not validated at load. It fails at `INSERT notes_pipeline.notes` with SQLSTATE 22008.
   - The `.txt` path form reads any file the operator names.
   - A pg connect timeout is a plain `Error` (`error.type=Error`).

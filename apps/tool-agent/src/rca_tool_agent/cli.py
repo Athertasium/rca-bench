@@ -4,8 +4,8 @@
 --list` lists them) and adds `scenario`, `expectation_met` and
 `expectation_failures` to the JSON. Exit code 2 for an unknown scenario.
 
-Each command is one trace; its id is printed (JSON on stdout) so the fault
-injector and the RCA agent can find it. Exit code 1 if the command failed (the
+Each command is one trace; its id is printed (JSON on stdout) so the trace
+can be looked up. Exit code 1 if the command failed (the
 trace is still flushed).
 """
 

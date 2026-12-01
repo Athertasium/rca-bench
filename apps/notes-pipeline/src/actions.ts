@@ -2,7 +2,7 @@
 //
 // A reply that is not JSON, or not shaped like {"actions": [...]}, fails the run
 // (ActionsParseError). Individual bad items do not: they are dropped or repaired
-// and reported as warnings (silent failures the RCA agent has to notice).
+// and reported as warnings; the run still succeeds.
 
 import { z } from "zod";
 import { located } from "./telemetry.ts";
