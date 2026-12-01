@@ -6,6 +6,7 @@ requires-python = ">=3.12, <3.14"
 members = [
     "rca-bench",
     "rca-collector",
+    "rca-faults",
     "rca-llm",
     "rca-mock-llm",
     "rca-rag-qa",
@@ -1116,6 +1117,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "rca-collector" },
+    { name = "rca-faults" },
     { name = "rca-llm" },
     { name = "rca-mock-llm" },
     { name = "rca-rag-qa" },
@@ -1140,6 +1142,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "rca-collector", editable = "collector" },
+    { name = "rca-faults", editable = "faults" },
     { name = "rca-llm", editable = "llm" },
     { name = "rca-mock-llm", editable = "apps/mock-llm" },
     { name = "rca-rag-qa", editable = "apps/rag-qa" },
@@ -1184,6 +1187,23 @@ requires-dist = [
     { name = "psycopg-pool", specifier = ">=3.2" },
     { name = "redis", specifier = ">=5.2" },
     { name = "uvicorn", specifier = ">=0.32" },
+]
+
+[[package]]
+name = "rca-faults"
+version = "0.1.0"
+source = { editable = "faults" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "rca-mock-llm" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "rca-mock-llm", editable = "apps/mock-llm" },
 ]
 
 [[package]]

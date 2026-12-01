@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Elif Sahin <elif.sahin@lumen.example>
+Date: Wed, 18 Nov 2026 10:42:00 +0100
+Subject: [PATCH] refactor(rag-qa): order search results by the score we return
+
+Sort on the similarity column instead of repeating the distance expression.
+---
+ apps/rag-qa/src/rca_rag_qa/store.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/apps/rag-qa/src/rca_rag_qa/store.py b/apps/rag-qa/src/rca_rag_qa/store.py
+index 960aef3..b4df2a1 100644
+--- a/apps/rag-qa/src/rca_rag_qa/store.py
++++ b/apps/rag-qa/src/rca_rag_qa/store.py
+@@ -177,11 +177,11 @@ class VectorStore:
+                     """
+                     SELECT chunk_id, doc_id, text, 1 - (embedding <=> %s::vector) AS score
+                     FROM {}
+-                    ORDER BY embedding <=> %s::vector, chunk_id
++                    ORDER BY score, chunk_id
+                     LIMIT %s
+                     """
+                 ).format(TABLE),
+-                (literal, literal, limit),
++                (literal, limit),
+             ).fetchall()
+             span.set_attribute("db.response.returned_rows", len(rows))
+         return [RetrievedChunk(r[0], r[1], r[2], float(r[3])) for r in rows]

@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marcus Oyelaran <marcus.oyelaran@lumen.example>
+Date: Tue, 17 Nov 2026 13:10:00 +0000
+Subject: [PATCH] refactor(tool-agent): name the order argument like the OMS
+ does
+
+---
+ apps/tool-agent/src/rca_tool_agent/tools.py | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/apps/tool-agent/src/rca_tool_agent/tools.py b/apps/tool-agent/src/rca_tool_agent/tools.py
+index f0b3a32..89d9d2d 100644
+--- a/apps/tool-agent/src/rca_tool_agent/tools.py
++++ b/apps/tool-agent/src/rca_tool_agent/tools.py
+@@ -31,7 +31,9 @@ MAX_CAPTURE_CHARS = 4000
+ 
+ 
+ class LookupOrderArgs(BaseModel):
+-    order_id: str = Field(description="Order id, for example A-1001", min_length=1, max_length=32)
++    order_number: str = Field(
++        description="Order number, for example A-1001", min_length=1, max_length=32
++    )
+ 
+ 
+ class LookupCustomerArgs(BaseModel):
+@@ -77,9 +79,9 @@ class Toolbox:
+ 
+     # --- the tools (docstrings are the descriptions the model sees) -------------------
+ 
+-    def lookup_order(self, order_id: str) -> dict[str, Any]:
+-        """Look up an order by id: product, total in EUR, status, dates and customer id."""
+-        return self._store.store().get_order(order_id.strip().upper())
++    def lookup_order(self, order_number: str) -> dict[str, Any]:
++        """Look up an order by number: product, total in EUR, status, dates and customer id."""
++        return self._store.store().get_order(order_number.strip().upper())
+ 
+     def lookup_customer(self, customer_id: str) -> dict[str, Any]:
+         """Look up a customer by id: name, email and country."""

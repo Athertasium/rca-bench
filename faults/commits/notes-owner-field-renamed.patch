@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jun Takeda <jun.takeda@lumen.example>
+Date: Wed, 18 Nov 2026 17:05:00 +0900
+Subject: [PATCH] refactor(notes-pipeline): call the action owner assignee,
+ like the CRM export
+
+---
+ apps/notes-pipeline/src/actions.ts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/apps/notes-pipeline/src/actions.ts b/apps/notes-pipeline/src/actions.ts
+index 3ea3b9f..8f90a37 100644
+--- a/apps/notes-pipeline/src/actions.ts
++++ b/apps/notes-pipeline/src/actions.ts
+@@ -27,7 +27,7 @@ export class ActionsParseError extends Error {
+ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+ const ItemSchema = z.object({
+-  owner: z.string().trim().min(1).max(80),
++  assignee: z.string().trim().min(1).max(80),
+   task: z.string().trim().min(1).max(500),
+   // a number (e.g. 20261201) is kept as text and then counted as an invalid date, not dropped
+   due: z.union([z.string().trim(), z.number().transform(String)]).nullish(),
+@@ -79,7 +79,7 @@ export const parseActions = located(function parseActions(
+       dropped += 1;
+       continue;
+     }
+-    const { owner, task } = item.data;
++    const { assignee: owner, task } = item.data;
+     let due = item.data.due || null;
+     if (due !== null && !isIsoDate(due)) {
+       invalidDue += 1;

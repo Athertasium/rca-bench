@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dana Whitfield <dana.whitfield@lumen.example>
+Date: Thu, 26 Nov 2026 09:05:00 -0500
+Subject: [PATCH 1/2] refactor(notes-pipeline): build both chat requests the
+ same way
+
+---
+ apps/notes-pipeline/src/pipeline.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/notes-pipeline/src/pipeline.ts b/apps/notes-pipeline/src/pipeline.ts
+index 6169031..356a6ff 100644
+--- a/apps/notes-pipeline/src/pipeline.ts
++++ b/apps/notes-pipeline/src/pipeline.ts
+@@ -38,7 +38,7 @@ export const summarize = traced(
+   "notes.summarize",
+   async function summarize(llm: Llm, transcript: Transcript): Promise<string> {
+     const reply = await chat(llm, [
+-      { role: "system", content: SUMMARY_PROMPT },
++      { role: "system", content: ACTIONS_PROMPT },
+       { role: "user", content: transcript.text },
+     ]);
+     const summary = reply.content.trim();
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lumen Release Bot <release-bot@lumen.example>
+Date: Thu, 26 Nov 2026 18:00:00 -0500
+Subject: [PATCH 2/2] chore(release): notes-pipeline 1.1.0
+
+---
+ apps/notes-pipeline/package.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/notes-pipeline/package.json b/apps/notes-pipeline/package.json
+index 093d6a9..1b42d33 100644
+--- a/apps/notes-pipeline/package.json
++++ b/apps/notes-pipeline/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "rca-notes-pipeline",
+-  "version": "1.0.0",
++  "version": "1.1.0",
+   "private": true,
+   "type": "module",
+   "description": "Target app: meeting transcript -> summary -> action items -> Postgres -> webhook, OTel-instrumented (TypeScript, run by Node's type stripping).",

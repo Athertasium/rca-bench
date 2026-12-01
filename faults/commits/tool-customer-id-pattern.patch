@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Elif Sahin <elif.sahin@lumen.example>
+Date: Thu, 19 Nov 2026 10:00:00 +0100
+Subject: [PATCH] feat(tool-agent): validate customer ids against the new CRM
+ format
+
+---
+ apps/tool-agent/src/rca_tool_agent/tools.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/tool-agent/src/rca_tool_agent/tools.py b/apps/tool-agent/src/rca_tool_agent/tools.py
+index f0b3a32..3d84dc0 100644
+--- a/apps/tool-agent/src/rca_tool_agent/tools.py
++++ b/apps/tool-agent/src/rca_tool_agent/tools.py
+@@ -36,7 +36,7 @@ class LookupOrderArgs(BaseModel):
+ 
+ class LookupCustomerArgs(BaseModel):
+     customer_id: str = Field(
+-        description="Customer id, for example C-100", min_length=1, max_length=32
++        description="Customer id, for example CUS-100", pattern=r"^CUS-\d+$"
+     )
+ 
+ 

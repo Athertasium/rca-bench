@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Elif Sahin <elif.sahin@lumen.example>
+Date: Thu, 26 Nov 2026 11:25:00 +0100
+Subject: [PATCH 1/2] fix(tool-agent): refuse fractional literals in the
+ calculator
+
+Money maths should be done in cents; fractional inputs caused rounding drift.
+---
+ apps/tool-agent/src/rca_tool_agent/calculator.py | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/apps/tool-agent/src/rca_tool_agent/calculator.py b/apps/tool-agent/src/rca_tool_agent/calculator.py
+index e62c348..08c589c 100644
+--- a/apps/tool-agent/src/rca_tool_agent/calculator.py
++++ b/apps/tool-agent/src/rca_tool_agent/calculator.py
+@@ -36,6 +36,8 @@ def _eval(node: ast.expr) -> float:
+             raise CalculatorError("booleans are not numbers")
+         if abs(node.value) > MAX_EXACT:
+             raise CalculatorError(f"number {node.value} is too large for exact arithmetic")
++        if isinstance(node.value, float) and not node.value.is_integer():
++            raise CalculatorError(f"fractional literal {node.value}: use whole cents")
+         return float(node.value)
+     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY:
+         return _UNARY[type(node.op)](_eval(node.operand))
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lumen Release Bot <release-bot@lumen.example>
+Date: Thu, 26 Nov 2026 18:00:00 +0100
+Subject: [PATCH 2/2] chore(release): tool-agent 1.1.0
+
+---
+ apps/tool-agent/pyproject.toml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/tool-agent/pyproject.toml b/apps/tool-agent/pyproject.toml
+index ec7d7bb..685c849 100644
+--- a/apps/tool-agent/pyproject.toml
++++ b/apps/tool-agent/pyproject.toml
+@@ -1,6 +1,6 @@
+ [project]
+ name = "rca-tool-agent"
+-version = "1.0.0"
++version = "1.1.0"
+ description = "Target app: LangGraph tool-calling agent (search, calculator, HTTP API, DB lookups), OTel-instrumented."
+ requires-python = ">=3.12,<3.14"
+ dependencies = [

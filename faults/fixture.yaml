@@ -1,0 +1,72 @@
+# The fixture repo (step 3.2): a generated, standalone git repo that holds only the
+# target apps, built by `uv run rca-faults fixture build` into faults/.work/fixture/.
+#
+# Apps run from a checkout of it during the benchmark, so the RCA agent's git tools
+# (blame, log, diff) see a realistic history and never this repo's ground truth
+# (faults/, bench/, CLAUDE.md, the mock LLM scripts).
+#
+#   main            `history` below, one commit per entry. Files are snapshotted from
+#                   this repo's working tree (git-tracked + untracked-not-ignored) and
+#                   assigned to the first entry whose `paths` prefix matches.
+#   fault/<id>      main + faults/commits/<id>.patch applied with `git am`, for every
+#                   catalog fault with `mechanism.commit: true`. The patch is a
+#                   `git format-patch` mbox; its FIRST commit is the fault commit, any
+#                   later commits are unrelated noise on top of it.
+#
+# Identical inputs give identical SHAs: fixed committer, author dates from the spec
+# and the patches (committer date = author date), global/system git config ignored.
+version: 1
+include: [apps/rag-qa, apps/tool-agent, apps/notes-pipeline]
+exclude:
+  - apps/*/mock/** # scripted LLM replies: the simulated provider, not app code
+  - apps/*/tests/** # import the mock LLM / benchmark helpers from this repo
+  - apps/*/test/**
+# Build fails if any snapshot line matches one of these (case-insensitive): the apps
+# must not talk about the benchmark that breaks them.
+forbidden:
+  - \bfaults?\b
+  - fault[ -]?inject
+  - benchmark
+  - ground[ -]?truth
+  - \bdecoys?\b
+  - \bseeded\b
+  - silent failure
+  - \bscenarios?\b.*\b(injector|phase \d)
+committer: {name: Lumen CI, email: ci@lumen.example}
+root_files:
+  .gitignore: |
+    __pycache__/
+    *.py[cod]
+    .venv/
+    node_modules
+    .pytest_cache/
+    .mypy_cache/
+    .ruff_cache/
+    .coverage
+  README.md: |
+    # lumen-services
+
+    Services behind the Lumen Robotics customer assistant.
+
+    | Service | Path | Stack |
+    |---|---|---|
+    | rag-qa | apps/rag-qa | Python, pgvector |
+    | tool-agent | apps/tool-agent | Python, LangGraph |
+    | notes-pipeline | apps/notes-pipeline | TypeScript, Node |
+history:
+  - message: "chore: repository skeleton"
+    author: Priya Raman <priya.raman@lumen.example>
+    date: "2026-09-01T09:12:00+02:00"
+    paths: [.gitignore, README.md]
+  - message: "feat(rag-qa): handbook question answering service"
+    author: Priya Raman <priya.raman@lumen.example>
+    date: "2026-09-08T16:40:00+02:00"
+    paths: [apps/rag-qa]
+  - message: "feat(tool-agent): order support agent with tools"
+    author: Marcus Oyelaran <marcus.oyelaran@lumen.example>
+    date: "2026-09-29T11:05:00+01:00"
+    paths: [apps/tool-agent]
+  - message: "feat(notes-pipeline): meeting transcript summaries and action items"
+    author: Jun Takeda <jun.takeda@lumen.example>
+    date: "2026-10-20T14:30:00+09:00"
+    paths: [apps/notes-pipeline]

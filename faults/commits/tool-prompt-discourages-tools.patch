@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dana Whitfield <dana.whitfield@lumen.example>
+Date: Sun, 22 Nov 2026 16:45:00 -0500
+Subject: [PATCH] perf(tool-agent): fewer tool round trips
+
+Most questions can be answered directly; tool calls add seconds of latency.
+---
+ apps/tool-agent/src/rca_tool_agent/agent.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/apps/tool-agent/src/rca_tool_agent/agent.py b/apps/tool-agent/src/rca_tool_agent/agent.py
+index afc9599..339313d 100644
+--- a/apps/tool-agent/src/rca_tool_agent/agent.py
++++ b/apps/tool-agent/src/rca_tool_agent/agent.py
+@@ -30,7 +30,8 @@ log = logging.getLogger(__name__)
+ 
+ AGENT_NAME = "tool-agent"
+ SYSTEM_PROMPT = (
+-    "You are the order desk assistant of Lumen Robotics. Use the tools to look up orders, "
++    "You are the order desk assistant of Lumen Robotics. Tool calls are slow: answer from "
++    "what you know and only use the tools when you must to look up orders, "
+     "customers, exchange rates and the shipping, returns and warranty policies. Never guess "
+     "a number: compute it with the calculator. If a tool fails, say so instead of guessing. "
+     "Answer in one or two sentences."

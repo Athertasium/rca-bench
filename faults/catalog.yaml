@@ -1,0 +1,1021 @@
+# Fault catalog: seeded faults + ground truth for the RCA benchmark.
+# Schema and field semantics: faults/src/rca_faults/catalog.py (validate with
+# `uv run rca-faults validate`). Each fault runs one healthy scenario of
+# apps/<app>/scenarios.json with something broken.
+#
+# Culprit matching (scorer, step 5.2): a report matches a culprit when it names
+# everything that culprit sets. `culprit` is the full canonical answer; list the
+# minimal acceptable answers under `accepted.culprits`. Never accept a decoy span,
+# and never accept a bare failing span when the cause is code or config.
+#
+# Env values may use ${VAR} for the run environment (e.g. ${MOCK_LLM_URL}, whose port
+# changes per run). Commit faults live in faults/commits/<id>.patch.
+version: 1
+
+# Every run of an app (healthy baseline, setup and fault runs): short client timeouts
+# keep timeout faults fast; the deployment the traces belong to.
+run_env:
+  rag-qa:
+    RAG_LLM_TIMEOUT_S: "3"
+    RAG_LLM_MAX_BACKOFF_S: "1"
+    DEPLOYMENT_ENVIRONMENT: prod
+    DEPLOYMENT_ID: rag-qa-2026-11-16.1
+  tool-agent:
+    TOOL_AGENT_LLM_TIMEOUT_S: "3"
+    TOOL_AGENT_LLM_MAX_BACKOFF_S: "1"
+    TOOL_AGENT_HTTP_TIMEOUT_S: "2"
+    DEPLOYMENT_ENVIRONMENT: prod
+    DEPLOYMENT_ID: tool-agent-2026-11-16.1
+  notes-pipeline:
+    NOTES_LLM_TIMEOUT_MS: "3000"
+    NOTES_LLM_MAX_BACKOFF_MS: "1000"
+    NOTES_HTTP_TIMEOUT_MS: "2000"
+    DEPLOYMENT_ENVIRONMENT: prod
+    DEPLOYMENT_ID: notes-pipeline-2026-11-16.1
+
+faults:
+  # =====================================================================================
+  # rag-qa
+  # =====================================================================================
+  - id: rag-min-score-raised
+    app: rag-qa
+    scenario: warranty
+    category: misconfiguration
+    title: Retrieval threshold raised to 0.9, so no chunk qualifies as context
+    root_cause: >-
+      A commit raised the default RAG_MIN_SCORE in rca_rag_qa/config.py from 0.2 to
+      0.9. No chunk reaches it, so rag.retrieve returns an empty context and the
+      answer cites a chunk that was never retrieved.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    silent: true # only WARN logs and rag.retrieved_count=0; no span errors
+    culprit:
+      span: rag.retrieve
+      file: apps/rag-qa/src/rca_rag_qa/config.py
+      config_key: RAG_MIN_SCORE
+      commit: fault
+    accepted:
+      categories: [misconfiguration, empty_retrieval]
+      culprits:
+        - config_key: RAG_MIN_SCORE
+        - file: apps/rag-qa/src/rca_rag_qa/config.py
+          commit: fault
+
+  - id: rag-search-order-flipped
+    app: rag-qa
+    scenario: warranty-exclusions
+    category: empty_retrieval
+    title: Vector search sorts by similarity ascending and returns the worst chunks
+    root_cause: >-
+      A refactor of VectorStore.search ordered results by the similarity column
+      ascending instead of by distance, so the query returns the least similar chunks.
+      None of them reaches min_score and the answer is produced without context.
+    mechanism:
+      commit: true
+      mock_faults:
+        - id: decoy-slow-chat
+          endpoint: chat
+          delay_ms: 1500
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: SELECT rag_qa.chunks
+      file: apps/rag-qa/src/rca_rag_qa/store.py
+      symbol: VectorStore.search
+      commit: fault
+    accepted:
+      categories: [empty_retrieval, bad_deploy]
+      culprits:
+        - file: apps/rag-qa/src/rca_rag_qa/store.py
+          commit: fault
+        - file: apps/rag-qa/src/rca_rag_qa/store.py
+          symbol: VectorStore.search
+    decoys:
+      - span: chat mock-model
+        kind: slow
+        note: the model call takes 1.5 s but succeeds; latency is not why the answer is wrong
+
+  - id: rag-score-filter-inverted
+    app: rag-qa
+    scenario: battery
+    category: empty_retrieval
+    title: The min_score filter keeps chunks below the threshold instead of above it
+    root_cause: >-
+      A refactor of RagPipeline.retrieve flipped the comparison to score <= min_score,
+      so the relevant (high-scoring) chunks are thrown away and only weak matches, or
+      none, reach the prompt.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: rag.retrieve
+      file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+      symbol: RagPipeline.retrieve
+      commit: fault
+    accepted:
+      categories: [empty_retrieval, bad_deploy]
+      culprits:
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          commit: fault
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          symbol: RagPipeline.retrieve
+
+  - id: rag-question-label-shortened
+    app: rag-qa
+    scenario: returns
+    category: prompt_regression
+    title: Prompt template labels the question "Q:" and the model no longer answers it
+    root_cause: >-
+      A commit shortened the user prompt in build_messages from "Question:" to "Q:".
+      The model no longer recognises the question and answers "I don't know" without
+      citations, although the right chunks were retrieved.
+    mechanism:
+      commit: true
+      mock_faults:
+        - id: decoy-embeddings-429-once
+          endpoint: embeddings
+          times: 1
+          status: 429
+          message: Rate limit reached for embeddings
+          retry_after_s: 0.2
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: rag.build_prompt
+      file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+      symbol: build_messages
+      commit: fault
+    accepted:
+      categories: [prompt_regression]
+      culprits:
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          commit: fault
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          symbol: build_messages
+    decoys:
+      - span: embeddings mock-embed
+        kind: handled_error
+        note: the first embeddings attempt is rate limited and the retry succeeds
+
+  - id: rag-citations-removed-from-prompt
+    app: rag-qa
+    scenario: warranty
+    category: prompt_regression
+    title: System prompt now forbids source ids, so answers carry no citations
+    root_cause: >-
+      A commit rewrote SYSTEM_PROMPT to ask for plain-language answers without source
+      ids. The model follows it, so the answer has no citations and the citation check
+      finds none.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: chat mock-model
+      file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+      symbol: SYSTEM_PROMPT
+      commit: fault
+    accepted:
+      categories: [prompt_regression]
+      culprits:
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          commit: fault
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          symbol: SYSTEM_PROMPT
+
+  - id: rag-citation-check-by-document
+    app: rag-qa
+    scenario: shipping
+    category: bad_deploy
+    title: Release 1.1.0 validates citations against document ids, rejecting every cite
+    root_cause: >-
+      Release 1.1.0 changed RagPipeline.check_citations to compare cited chunk ids with
+      the set of document ids. A chunk id never equals a document id, so every correct
+      citation is reported as invalid.
+    mechanism:
+      commit: true
+      env:
+        RAG_SERVICE_VERSION: 1.1.0
+        DEPLOYMENT_ID: rag-qa-2026-11-24.1
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: rag.check_citations
+      file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+      symbol: RagPipeline.check_citations
+      commit: fault
+    accepted:
+      categories: [bad_deploy]
+      culprits:
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          commit: fault
+        - file: apps/rag-qa/src/rca_rag_qa/pipeline.py
+          symbol: RagPipeline.check_citations
+
+  - id: rag-chat-timeout
+    app: rag-qa
+    scenario: warranty-exclusions
+    category: timeout
+    title: The LLM provider answers after 5 s, past the 3 s client timeout, on every attempt
+    root_cause: >-
+      Chat completions from the LLM provider take about 5 s. Every attempt exceeds the
+      client timeout, the retries time out too, and the question fails.
+    mechanism:
+      mock_faults:
+        - id: chat-latency
+          endpoint: chat
+          delay_ms: 5000
+    outcome: failed
+    culprit:
+      span: chat mock-model
+    accepted:
+      categories: [timeout, dependency_outage]
+
+  - id: rag-embeddings-timeout
+    app: rag-qa
+    scenario: returns
+    category: timeout
+    title: Query embedding times out on every attempt
+    root_cause: >-
+      The embeddings endpoint answers after about 5 s, past the client timeout. The
+      question cannot be embedded, so retrieval never runs and the request fails.
+    mechanism:
+      mock_faults:
+        - id: embeddings-latency
+          endpoint: embeddings
+          delay_ms: 5000
+    outcome: failed
+    culprit:
+      span: embeddings mock-embed
+    accepted:
+      categories: [timeout, dependency_outage]
+
+  - id: rag-chat-rate-limited
+    app: rag-qa
+    scenario: battery
+    category: rate_limit
+    title: Chat completions are rate limited (429) on every attempt
+    root_cause: >-
+      The LLM provider answers every chat request with 429 rate limit exceeded. The
+      client retries after the advertised delay, gets 429 again and gives up.
+    mechanism:
+      mock_faults:
+        - id: chat-429
+          endpoint: chat
+          status: 429
+          message: Rate limit reached for requests per minute
+          retry_after_s: 1
+    outcome: failed
+    culprit:
+      span: chat mock-model
+    accepted:
+      categories: [rate_limit]
+
+  - id: rag-embed-dim-mismatch
+    app: rag-qa
+    scenario: shipping
+    category: misconfiguration
+    title: RAG_EMBED_DIM=384 does not match the 256-dimension index
+    root_cause: >-
+      The deployment sets RAG_EMBED_DIM=384. The query is embedded with 384 dimensions
+      but the pgvector column holds 256, so the similarity search fails.
+    mechanism:
+      env:
+        RAG_EMBED_DIM: "384"
+    outcome: failed
+    culprit:
+      span: SELECT rag_qa.chunks
+      config_key: RAG_EMBED_DIM
+    accepted:
+      categories: [misconfiguration]
+      culprits:
+        - config_key: RAG_EMBED_DIM
+
+  - id: rag-embed-model-renamed
+    app: rag-qa
+    scenario: warranty
+    category: misconfiguration
+    title: RAG_EMBED_MODEL names a model the provider does not serve (404)
+    root_cause: >-
+      The deployment sets RAG_EMBED_MODEL=mock-embed-v3, which the provider does not
+      serve. Embedding the question fails with 404 model_not_found.
+    mechanism:
+      env:
+        RAG_EMBED_MODEL: mock-embed-v3
+    outcome: failed
+    culprit:
+      span: embeddings mock-embed-v3
+      config_key: RAG_EMBED_MODEL
+    accepted:
+      categories: [misconfiguration]
+      culprits:
+        - config_key: RAG_EMBED_MODEL
+
+  - id: rag-chat-provider-outage
+    app: rag-qa
+    scenario: shipping
+    category: dependency_outage
+    title: The LLM provider returns 503 for every chat request
+    root_cause: >-
+      The LLM provider is overloaded and answers every chat completion with 503. All
+      retries fail and the question fails.
+    mechanism:
+      mock_faults:
+        - id: chat-503
+          endpoint: chat
+          status: 503
+          message: The server is overloaded, please try again later
+        - id: decoy-embeddings-429-once
+          endpoint: embeddings
+          times: 1
+          status: 429
+          message: Rate limit reached for embeddings
+          retry_after_s: 0.2
+    outcome: failed
+    culprit:
+      span: chat mock-model
+    accepted:
+      categories: [dependency_outage]
+    decoys:
+      - span: embeddings mock-embed
+        kind: handled_error
+        note: one embeddings attempt is rate limited and the retry succeeds
+
+  - id: rag-db-unreachable
+    app: rag-qa
+    scenario: returns
+    category: dependency_outage
+    title: The vector database refuses connections
+    root_cause: >-
+      Nothing accepts connections at the configured database address
+      (RAG_DATABASE_URL), so connecting to Postgres fails before retrieval.
+    mechanism:
+      env:
+        RAG_DATABASE_URL: postgresql://rca:rca@127.0.0.1:5999/rca
+    outcome: failed
+    culprit:
+      span: connect postgresql
+    accepted:
+      categories: [dependency_outage, misconfiguration]
+      culprits:
+        - config_key: RAG_DATABASE_URL
+
+  # =====================================================================================
+  # tool-agent
+  # =====================================================================================
+  - id: tool-fx-api-rate-limited
+    app: tool-agent
+    scenario: order-total-usd
+    category: rate_limit
+    title: Exchange-rate API answers 429, so the agent apologises instead of answering
+    root_cause: >-
+      The upstream exchange-rate API (stub fx-rates) rate-limits the GET request
+      with 429. get_exchange_rate fails, the tool error goes back to the model, and
+      the agent apologises instead of returning the USD total.
+    mechanism:
+      mock_faults:
+        - id: fx-rates-429
+          endpoint: stub
+          match: {stub: fx-rates}
+          status: 429
+          message: rate limit exceeded
+          retry_after_s: 30
+        - id: decoy-slow-first-turn
+          endpoint: chat
+          on_calls: [1]
+          delay_ms: 1500
+    outcome: wrong_output
+    silent: false # GET and execute_tool get_exchange_rate are ERROR (handled tool error)
+    culprit:
+      span: GET
+    accepted:
+      categories: [rate_limit, dependency_outage]
+      culprits:
+        - span: execute_tool get_exchange_rate
+    decoys:
+      - span: chat mock-model
+        kind: slow
+        note: the first model turn takes 1.5 s but succeeds; it has nothing to do with the failure
+
+  - id: tool-order-arg-renamed
+    app: tool-agent
+    scenario: order-total-usd
+    category: broken_tool_schema
+    title: lookup_order's argument was renamed; the model's order_id calls fail validation
+    root_cause: >-
+      A commit renamed the lookup_order argument from order_id to order_number in
+      LookupOrderArgs. The model still calls the tool with order_id, the call fails
+      schema validation, and the agent apologises.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    culprit:
+      span: execute_tool lookup_order
+      file: apps/tool-agent/src/rca_tool_agent/tools.py
+      symbol: LookupOrderArgs
+      commit: fault
+    accepted:
+      categories: [broken_tool_schema]
+      culprits:
+        - file: apps/tool-agent/src/rca_tool_agent/tools.py
+          commit: fault
+        - file: apps/tool-agent/src/rca_tool_agent/tools.py
+          symbol: LookupOrderArgs
+
+  - id: tool-customer-id-pattern
+    app: tool-agent
+    scenario: order-customer
+    category: broken_tool_schema
+    title: lookup_customer now requires CUS-ids and rejects the real C-102 id
+    root_cause: >-
+      A commit added pattern ^CUS-\d+$ to LookupCustomerArgs.customer_id. Customer ids
+      in the orders table look like C-102, so the model's lookup_customer call fails
+      validation and the agent apologises.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    culprit:
+      span: execute_tool lookup_customer
+      file: apps/tool-agent/src/rca_tool_agent/tools.py
+      symbol: LookupCustomerArgs
+      commit: fault
+    accepted:
+      categories: [broken_tool_schema]
+      culprits:
+        - file: apps/tool-agent/src/rca_tool_agent/tools.py
+          commit: fault
+        - file: apps/tool-agent/src/rca_tool_agent/tools.py
+          symbol: LookupCustomerArgs
+
+  - id: tool-calc-bad-tool-args
+    app: tool-agent
+    scenario: percent
+    category: broken_tool_schema
+    title: The model sends calculator arguments that are not valid JSON
+    root_cause: >-
+      The model's first turn calls the calculator with arguments that are not valid
+      JSON. The call is rejected as invalid_tool_arguments and the agent apologises
+      instead of computing the result.
+    mechanism:
+      mock_faults:
+        - id: calc-bad-args
+          endpoint: chat
+          match: {contains: "17.5% of 240", tool_results: 0}
+          malformed: bad_tool_args
+    outcome: wrong_output
+    culprit:
+      span: chat mock-model
+    accepted:
+      categories: [broken_tool_schema]
+      culprits:
+        - span: execute_tool calculator
+
+  - id: tool-dropped-tool-calls
+    app: tool-agent
+    scenario: return-eligibility
+    category: broken_tool_schema
+    title: The model's first reply arrives without its tool calls, so the answer is empty
+    root_cause: >-
+      The model response to the first turn lost its tool calls (finish reason
+      tool_calls, but no calls and no text). The agent treats it as the final answer and
+      returns an empty reply without looking anything up.
+    mechanism:
+      mock_faults:
+        - id: drop-tool-calls
+          endpoint: chat
+          match: {contains: "order a-1002 been delivered", tool_results: 0}
+          malformed: drop_tool_calls
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: chat mock-model
+    accepted:
+      categories: [broken_tool_schema]
+
+  - id: tool-fx-timeout
+    app: tool-agent
+    scenario: order-total-usd
+    category: timeout
+    title: The exchange-rate API takes 3 s, past the 2 s tool HTTP timeout
+    root_cause: >-
+      The exchange-rate API responds after about 3 s. The GET in get_exchange_rate times
+      out after TOOL_AGENT_HTTP_TIMEOUT_S (2 s), the tool fails and the agent
+      apologises.
+    mechanism:
+      mock_faults:
+        - id: fx-latency
+          endpoint: stub
+          match: {stub: fx-rates}
+          delay_ms: 3000
+    outcome: wrong_output
+    culprit:
+      span: GET
+    accepted:
+      categories: [timeout, dependency_outage]
+      culprits:
+        - span: execute_tool get_exchange_rate
+
+  - id: tool-prompt-discourages-tools
+    app: tool-agent
+    scenario: order-total-usd
+    category: prompt_regression
+    title: The system prompt tells the model to avoid tools, so it guesses the total
+    root_cause: >-
+      A commit changed SYSTEM_PROMPT to say tool calls are slow and should only be used
+      when necessary. The model answers from memory with an approximate USD amount and
+      never looks up the order or the exchange rate.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: chat mock-model
+      file: apps/tool-agent/src/rca_tool_agent/agent.py
+      symbol: SYSTEM_PROMPT
+      commit: fault
+    accepted:
+      categories: [prompt_regression]
+      culprits:
+        - file: apps/tool-agent/src/rca_tool_agent/agent.py
+          commit: fault
+        - file: apps/tool-agent/src/rca_tool_agent/agent.py
+          symbol: SYSTEM_PROMPT
+
+  - id: tool-kb-match-all-words
+    app: tool-agent
+    scenario: return-eligibility
+    category: empty_retrieval
+    title: Policy search requires more matching words than the query has; nothing matches
+    root_cause: >-
+      A commit to kb.search keeps only sections whose score is greater than the number
+      of query words (off by one; meant >=). No section can qualify, search_docs returns
+      no results, and the agent cannot confirm the return window.
+    mechanism:
+      commit: true
+      mock_faults:
+        - id: decoy-chat-429-once
+          endpoint: chat
+          times: 1
+          status: 429
+          message: Rate limit reached for requests
+          retry_after_s: 0.2
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: execute_tool search_docs
+      file: apps/tool-agent/src/rca_tool_agent/kb.py
+      symbol: search
+      commit: fault
+    accepted:
+      categories: [empty_retrieval]
+      culprits:
+        - file: apps/tool-agent/src/rca_tool_agent/kb.py
+          commit: fault
+        - file: apps/tool-agent/src/rca_tool_agent/kb.py
+          symbol: search
+    decoys:
+      - span: chat mock-model
+        kind: handled_error
+        note: the first model call is rate limited and the retry succeeds
+
+  - id: tool-kb-dir-empty
+    app: tool-agent
+    scenario: return-eligibility
+    category: empty_retrieval
+    title: TOOL_AGENT_KB_DIR points at a directory without policy documents
+    root_cause: >-
+      The deployment sets TOOL_AGENT_KB_DIR to the package source directory, which has
+      no policy markdown files. search_docs loads zero sections and returns nothing, so
+      the agent cannot confirm the return window.
+    mechanism:
+      env:
+        TOOL_AGENT_KB_DIR: apps/tool-agent/src/rca_tool_agent
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: execute_tool search_docs
+      config_key: TOOL_AGENT_KB_DIR
+    accepted:
+      categories: [empty_retrieval, misconfiguration]
+      culprits:
+        - config_key: TOOL_AGENT_KB_DIR
+
+  - id: tool-fx-url-typo
+    app: tool-agent
+    scenario: order-total-usd
+    category: misconfiguration
+    title: TOOL_AGENT_FX_URL has a typo and the exchange-rate API answers 404
+    root_cause: >-
+      The deployment sets TOOL_AGENT_FX_URL to .../stub/fx-rate (missing the final s).
+      The exchange-rate GET gets 404, get_exchange_rate fails and the agent apologises.
+    mechanism:
+      env:
+        TOOL_AGENT_FX_URL: ${MOCK_LLM_URL}/stub/fx-rate
+    outcome: wrong_output
+    culprit:
+      span: GET
+      config_key: TOOL_AGENT_FX_URL
+    accepted:
+      categories: [misconfiguration]
+      culprits:
+        - config_key: TOOL_AGENT_FX_URL
+
+  - id: tool-max-steps-lowered
+    app: tool-agent
+    scenario: order-total-usd
+    category: misconfiguration
+    title: TOOL_AGENT_MAX_STEPS=2 is below the four model turns the question needs
+    root_cause: >-
+      The deployment sets TOOL_AGENT_MAX_STEPS=2. Answering needs three tool turns and
+      a final answer, so the agent hits the step limit and fails with StepLimitError.
+    mechanism:
+      env:
+        TOOL_AGENT_MAX_STEPS: "2"
+    outcome: failed
+    culprit:
+      span: tool_agent.agent_step
+      config_key: TOOL_AGENT_MAX_STEPS
+    accepted:
+      categories: [misconfiguration]
+      culprits:
+        - config_key: TOOL_AGENT_MAX_STEPS
+
+  - id: tool-orders-lookup-column
+    app: tool-agent
+    scenario: order-customer
+    category: bad_deploy
+    title: Release 1.1.0 looks orders up by a column "id" that does not exist
+    root_cause: >-
+      Release 1.1.0 changed OrderStore.get_order to query orders by column id. The
+      orders table has order_id, so the SELECT fails with undefined column, lookup_order
+      fails and the agent apologises.
+    mechanism:
+      commit: true
+      env:
+        TOOL_AGENT_SERVICE_VERSION: 1.1.0
+        DEPLOYMENT_ID: tool-agent-2026-11-25.1
+    outcome: wrong_output
+    culprit:
+      span: SELECT tool_agent.orders
+      file: apps/tool-agent/src/rca_tool_agent/db.py
+      symbol: OrderStore.get_order
+      commit: fault
+    accepted:
+      categories: [bad_deploy]
+      culprits:
+        - file: apps/tool-agent/src/rca_tool_agent/db.py
+          commit: fault
+        - file: apps/tool-agent/src/rca_tool_agent/db.py
+          symbol: OrderStore.get_order
+
+  - id: tool-calculator-rejects-fractions
+    app: tool-agent
+    scenario: percent
+    category: bad_deploy
+    title: Release 1.1.0's calculator refuses fractional literals like 0.175
+    root_cause: >-
+      Release 1.1.0 made the calculator reject non-integer literals. The model's
+      240 * 0.175 is refused with CalculatorError, the tool fails and the agent
+      apologises instead of answering 42.
+    mechanism:
+      commit: true
+      env:
+        TOOL_AGENT_SERVICE_VERSION: 1.1.0
+        DEPLOYMENT_ID: tool-agent-2026-11-26.1
+      mock_faults:
+        - id: decoy-chat-503-once
+          endpoint: chat
+          times: 1
+          status: 503
+          message: The server is overloaded, please try again later
+    outcome: wrong_output
+    culprit:
+      span: execute_tool calculator
+      file: apps/tool-agent/src/rca_tool_agent/calculator.py
+      symbol: _eval
+      commit: fault
+    accepted:
+      categories: [bad_deploy]
+      culprits:
+        - file: apps/tool-agent/src/rca_tool_agent/calculator.py
+          commit: fault
+        - file: apps/tool-agent/src/rca_tool_agent/calculator.py
+          symbol: _eval
+    decoys:
+      - span: chat mock-model
+        kind: handled_error
+        note: the first model call gets 503 and the retry succeeds
+
+  # =====================================================================================
+  # notes-pipeline
+  # =====================================================================================
+  - id: notes-wrong-chat-model
+    app: notes-pipeline
+    scenario: launch-review
+    category: misconfiguration
+    title: Deploy sets a chat model name that does not exist (404 model_not_found)
+    root_cause: >-
+      The deployment environment sets NOTES_CHAT_MODEL=mock-model-2, a model the
+      LLM provider does not serve. The first chat call (notes.summarize) gets 404
+      model_not_found and the run fails.
+    mechanism:
+      env:
+        NOTES_CHAT_MODEL: mock-model-2
+    outcome: failed
+    culprit:
+      config_key: NOTES_CHAT_MODEL
+    accepted:
+      categories: [misconfiguration]
+
+  - id: notes-owner-field-renamed
+    app: notes-pipeline
+    scenario: support-sync
+    category: broken_tool_schema
+    title: Action items now require "assignee"; every "owner" item is dropped
+    root_cause: >-
+      A commit renamed the owner field of the action-item schema (ItemSchema in
+      actions.ts) to assignee. The model still returns owner, so every item fails
+      validation and is dropped; the note is stored without action items.
+    mechanism:
+      commit: true
+      mock_faults:
+        - id: decoy-slow-webhook
+          endpoint: stub
+          match: {stub: notes-webhook}
+          delay_ms: 1500
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: notes.extract_actions
+      file: apps/notes-pipeline/src/actions.ts
+      symbol: ItemSchema
+      commit: fault
+    accepted:
+      categories: [broken_tool_schema]
+      culprits:
+        - file: apps/notes-pipeline/src/actions.ts
+          commit: fault
+        - file: apps/notes-pipeline/src/actions.ts
+          symbol: ItemSchema
+    decoys:
+      - span: POST
+        kind: slow
+        note: the webhook takes 1.5 s but accepts the notification
+
+  - id: notes-header-case-kept
+    app: notes-pipeline
+    scenario: warehouse-retro
+    category: prompt_regression
+    title: Transcript headers are no longer lower-cased, so the title is lost from the prompt
+    root_cause: >-
+      A commit stopped lower-casing transcript header names in parseTranscript, but the
+      code still looks up "title" and "date". The prompt gets the file id instead of the
+      meeting title, the model does not recognise the meeting, and the summary and
+      action items are generic.
+    mechanism:
+      commit: true
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: notes.load_transcript
+      file: apps/notes-pipeline/src/transcript.ts
+      symbol: parseTranscript
+      commit: fault
+    accepted:
+      categories: [prompt_regression, bad_deploy]
+      culprits:
+        - file: apps/notes-pipeline/src/transcript.ts
+          commit: fault
+        - file: apps/notes-pipeline/src/transcript.ts
+          symbol: parseTranscript
+
+  - id: notes-actions-prompt-bullets
+    app: notes-pipeline
+    scenario: launch-review
+    category: prompt_regression
+    title: The extraction prompt asks for a bulleted list, but the code parses JSON
+    root_cause: >-
+      A commit changed ACTIONS_PROMPT to ask for a bulleted list. The model complies,
+      parseActions cannot parse the reply as JSON, and the run fails with
+      ActionsParseError.
+    mechanism:
+      commit: true
+    outcome: failed
+    culprit:
+      span: notes.extract_actions
+      file: apps/notes-pipeline/src/pipeline.ts
+      symbol: ACTIONS_PROMPT
+      commit: fault
+    accepted:
+      categories: [prompt_regression]
+      culprits:
+        - file: apps/notes-pipeline/src/pipeline.ts
+          commit: fault
+        - file: apps/notes-pipeline/src/pipeline.ts
+          symbol: ACTIONS_PROMPT
+
+  - id: notes-webhook-timeout
+    app: notes-pipeline
+    scenario: support-sync
+    category: timeout
+    title: The notification webhook takes 3 s, past the 2 s timeout
+    root_cause: >-
+      The notification webhook responds after about 3 s, past NOTES_HTTP_TIMEOUT_MS
+      (2 s). The POST is aborted, so the note is stored but nobody is notified.
+    mechanism:
+      mock_faults:
+        - id: webhook-latency
+          endpoint: stub
+          match: {stub: notes-webhook}
+          delay_ms: 3000
+    outcome: wrong_output
+    culprit:
+      span: POST
+    accepted:
+      categories: [timeout, dependency_outage]
+      culprits:
+        - span: notes.notify
+
+  - id: notes-extraction-timeout
+    app: notes-pipeline
+    scenario: warehouse-retro
+    category: timeout
+    title: Action-item extraction calls time out on every attempt
+    root_cause: >-
+      The LLM provider takes about 5 s for the action-item extraction request, past the
+      3 s client timeout. All attempts time out and the run fails in
+      notes.extract_actions.
+    mechanism:
+      mock_faults:
+        - id: extraction-latency
+          endpoint: chat
+          match: {system_contains: "you extract action items"}
+          delay_ms: 5000
+        - id: decoy-slow-summary
+          endpoint: chat
+          match: {system_contains: "you summarize meeting transcripts"}
+          delay_ms: 1500
+    outcome: failed
+    culprit:
+      span: notes.extract_actions
+    accepted:
+      categories: [timeout, dependency_outage]
+      culprits:
+        - span: chat mock-model
+    decoys:
+      - span: notes.summarize
+        kind: slow
+        note: the summary call takes 1.5 s but succeeds
+
+  - id: notes-quota-exhausted
+    app: notes-pipeline
+    scenario: launch-review
+    category: rate_limit
+    title: The LLM account's quota is exhausted (429 insufficient_quota)
+    root_cause: >-
+      The LLM provider rejects the first chat request with 429 insufficient_quota and
+      tells the client not to retry. The summary step fails and so does the run.
+    mechanism:
+      mock_faults:
+        - id: quota-429
+          endpoint: chat
+          status: 429
+          code: insufficient_quota
+          message: You exceeded your current quota, please check your plan and billing details
+          should_retry: false
+    outcome: failed
+    culprit:
+      span: chat mock-model
+    accepted:
+      categories: [rate_limit]
+      culprits:
+        - span: notes.summarize
+
+  - id: notes-webhook-rate-limited
+    app: notes-pipeline
+    scenario: warehouse-retro
+    category: rate_limit
+    title: The notification webhook answers 429
+    root_cause: >-
+      The notification webhook rate-limits the POST with 429. The note is stored but
+      the notification is not delivered.
+    mechanism:
+      mock_faults:
+        - id: webhook-429
+          endpoint: stub
+          match: {stub: notes-webhook}
+          status: 429
+          message: too many requests
+          retry_after_s: 60
+    outcome: wrong_output
+    culprit:
+      span: POST
+    accepted:
+      categories: [rate_limit, dependency_outage]
+      culprits:
+        - span: notes.notify
+
+  - id: notes-due-column-renamed
+    app: notes-pipeline
+    scenario: support-sync
+    category: bad_deploy
+    title: Release 1.1.0 writes a due_date column that the existing table does not have
+    root_cause: >-
+      Release 1.1.0 renamed the actions.due column to due_date in the DDL and the
+      INSERT, without a migration. CREATE TABLE IF NOT EXISTS leaves the existing table
+      unchanged, so the INSERT into notes_pipeline.actions fails with undefined column
+      and the transaction rolls back.
+    mechanism:
+      commit: true
+      env:
+        DEPLOYMENT_ID: notes-pipeline-2026-11-24.1
+      mock_faults:
+        - id: decoy-slow-summary
+          endpoint: chat
+          match: {system_contains: "you summarize meeting transcripts"}
+          delay_ms: 1500
+    outcome: failed
+    culprit:
+      span: INSERT notes_pipeline.actions
+      file: apps/notes-pipeline/src/store.ts
+      commit: fault
+    accepted:
+      categories: [bad_deploy]
+      culprits:
+        - file: apps/notes-pipeline/src/store.ts
+          commit: fault
+    decoys:
+      - span: chat mock-model
+        kind: slow
+        note: the summary call takes 1.5 s but succeeds
+
+  - id: notes-summary-wrong-prompt
+    app: notes-pipeline
+    scenario: warehouse-retro
+    category: bad_deploy
+    title: Release 1.1.0 sends the action-item prompt to the summary step
+    root_cause: >-
+      Release 1.1.0 made summarize use ACTIONS_PROMPT instead of SUMMARY_PROMPT. The
+      model returns action-item JSON, which is stored and sent as the meeting summary.
+    mechanism:
+      commit: true
+      env:
+        DEPLOYMENT_ID: notes-pipeline-2026-11-26.1
+    outcome: wrong_output
+    silent: true
+    culprit:
+      span: notes.summarize
+      file: apps/notes-pipeline/src/pipeline.ts
+      symbol: summarize
+      commit: fault
+    accepted:
+      categories: [bad_deploy, prompt_regression]
+      culprits:
+        - file: apps/notes-pipeline/src/pipeline.ts
+          commit: fault
+        - file: apps/notes-pipeline/src/pipeline.ts
+          symbol: summarize
+
+  - id: notes-db-unreachable
+    app: notes-pipeline
+    scenario: launch-review
+    category: dependency_outage
+    title: The notes database refuses connections
+    root_cause: >-
+      Nothing accepts connections at the configured database address
+      (NOTES_DATABASE_URL), so storing the note fails after both model calls succeeded.
+    mechanism:
+      env:
+        NOTES_DATABASE_URL: postgresql://rca:rca@127.0.0.1:5999/rca
+    outcome: failed
+    culprit:
+      span: connect postgresql
+    accepted:
+      categories: [dependency_outage, misconfiguration]
+      culprits:
+        - config_key: NOTES_DATABASE_URL
+
+  - id: notes-webhook-outage
+    app: notes-pipeline
+    scenario: launch-review
+    category: dependency_outage
+    title: The notification webhook returns 503
+    root_cause: >-
+      The notification webhook is down and answers 503. The note is stored, but the
+      notification fails.
+    mechanism:
+      mock_faults:
+        - id: webhook-503
+          endpoint: stub
+          match: {stub: notes-webhook}
+          status: 503
+          message: service unavailable
+    outcome: wrong_output
+    culprit:
+      span: POST
+    accepted:
+      categories: [dependency_outage]
+      culprits:
+        - span: notes.notify

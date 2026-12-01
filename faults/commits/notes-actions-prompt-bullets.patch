@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jun Takeda <jun.takeda@lumen.example>
+Date: Sat, 21 Nov 2026 10:10:00 +0900
+Subject: [PATCH] feat(notes-pipeline): readable action items
+
+The team pastes them into chat; a list reads better than JSON.
+---
+ apps/notes-pipeline/src/pipeline.ts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/apps/notes-pipeline/src/pipeline.ts b/apps/notes-pipeline/src/pipeline.ts
+index 6169031..c80e256 100644
+--- a/apps/notes-pipeline/src/pipeline.ts
++++ b/apps/notes-pipeline/src/pipeline.ts
+@@ -21,8 +21,8 @@ export const SUMMARY_PROMPT =
+   "sentences covering the decisions taken and the open questions. Do not invent facts.";
+ 
+ export const ACTIONS_PROMPT =
+-  "You extract action items from meeting transcripts. Reply with a JSON object only, shaped as " +
+-  '{"actions": [{"owner": "<speaker name>", "task": "<what to do>", "due": "<YYYY-MM-DD or null>"}]}. ' +
++  "You extract action items from meeting transcripts. Reply with a short bulleted list, one " +
++  "line per item: '- <owner>: <task> (due <YYYY-MM-DD>)'. " +
+   "Only include tasks someone agreed to do; the owner must be one of the speakers.";
+ 
+ export interface PipelineResult {

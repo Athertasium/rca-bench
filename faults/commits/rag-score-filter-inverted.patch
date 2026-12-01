@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Tomasz Nowak <tomasz.nowak@lumen.example>
+Date: Thu, 19 Nov 2026 15:05:00 +0100
+Subject: [PATCH] refactor(rag-qa): simplify the min_score filter
+
+---
+ apps/rag-qa/src/rca_rag_qa/pipeline.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/rag-qa/src/rca_rag_qa/pipeline.py b/apps/rag-qa/src/rca_rag_qa/pipeline.py
+index 54d25cd..f3a2a72 100644
+--- a/apps/rag-qa/src/rca_rag_qa/pipeline.py
++++ b/apps/rag-qa/src/rca_rag_qa/pipeline.py
+@@ -101,7 +101,7 @@ class RagPipeline:
+         """Top-k chunks whose similarity reaches ``min_score``."""
+         (query_vector,) = self.llm.embed([question])
+         candidates = self.store.search(query_vector, self.settings.top_k)
+-        kept = [c for c in candidates if c.score >= self.settings.min_score]
++        kept = [c for c in candidates if c.score <= self.settings.min_score]
+         span = trace.get_current_span()
+         span.set_attribute("rag.top_k", self.settings.top_k)
+         span.set_attribute("rag.min_score", self.settings.min_score)

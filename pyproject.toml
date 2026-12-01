@@ -10,6 +10,7 @@ dependencies = [
     "rca-mock-llm",
     "rca-rag-qa",
     "rca-tool-agent",
+    "rca-faults",
 ]
 
 [dependency-groups]
@@ -33,7 +34,7 @@ package = false
 # Workspace members (collector, llm, agent, bench, faults, apps/*) are added
 # here as each package is created in later steps.
 [tool.uv.workspace]
-members = ["llm", "collector", "apps/mock-llm", "apps/rag-qa", "apps/tool-agent"]
+members = ["llm", "collector", "apps/mock-llm", "apps/rag-qa", "apps/tool-agent", "faults"]
 
 [tool.uv.sources]
 rca-llm = { workspace = true }
@@ -41,9 +42,10 @@ rca-collector = { workspace = true }
 rca-mock-llm = { workspace = true }
 rca-rag-qa = { workspace = true }
 rca-tool-agent = { workspace = true }
+rca-faults = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests", "apps/rag-qa/tests", "apps/tool-agent/tests"]
+testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests", "apps/rag-qa/tests", "apps/tool-agent/tests", "faults/tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not llm and not integration'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

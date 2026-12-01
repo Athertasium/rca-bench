@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Elif Sahin <elif.sahin@lumen.example>
+Date: Fri, 20 Nov 2026 13:50:00 +0100
+Subject: [PATCH] fix(notes-pipeline): keep transcript header names as written
+
+---
+ apps/notes-pipeline/src/transcript.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/notes-pipeline/src/transcript.ts b/apps/notes-pipeline/src/transcript.ts
+index 95907a8..736e624 100644
+--- a/apps/notes-pipeline/src/transcript.ts
++++ b/apps/notes-pipeline/src/transcript.ts
+@@ -41,7 +41,7 @@ export const parseTranscript = located(function parseTranscript(id: string, raw:
+     if (!line) continue;
+     const header = HEADER.exec(line);
+     if (header?.[1] && header[2] !== undefined && utterances.length === 0) {
+-      headers.set(header[1].toLowerCase(), header[2].trim());
++      headers.set(header[1], header[2].trim());
+       continue;
+     }
+     const said = LINE.exec(line);

@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marcus Oyelaran <marcus.oyelaran@lumen.example>
+Date: Mon, 23 Nov 2026 12:00:00 +0000
+Subject: [PATCH] feat(tool-agent): policy search returns only sections with
+ every query word
+
+Partial matches pulled in unrelated sections.
+---
+ apps/tool-agent/src/rca_tool_agent/kb.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/tool-agent/src/rca_tool_agent/kb.py b/apps/tool-agent/src/rca_tool_agent/kb.py
+index b3c340b..637d932 100644
+--- a/apps/tool-agent/src/rca_tool_agent/kb.py
++++ b/apps/tool-agent/src/rca_tool_agent/kb.py
+@@ -49,6 +49,6 @@ def search(sections: list[Section], query: str, top_k: int) -> list[Hit]:
+     """Sections sharing the most words with ``query`` (ties by id); no match -> []."""
+     wanted = terms(query)
+     hits = [Hit(s, len(wanted & terms(f"{s.title} {s.text}"))) for s in sections]
+-    matched = [h for h in hits if h.score > 0]
++    matched = [h for h in hits if h.score > len(wanted)]
+     matched.sort(key=lambda h: (-h.score, h.section.section_id))
+     return matched[:top_k]

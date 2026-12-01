@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Priya Raman <priya.raman@lumen.example>
+Date: Sat, 21 Nov 2026 09:15:00 +0100
+Subject: [PATCH] feat(rag-qa): plain-language answers
+
+Support asked for answers without the bracketed source ids; customers found them confusing.
+---
+ apps/rag-qa/src/rca_rag_qa/pipeline.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/apps/rag-qa/src/rca_rag_qa/pipeline.py b/apps/rag-qa/src/rca_rag_qa/pipeline.py
+index 54d25cd..6f1bece 100644
+--- a/apps/rag-qa/src/rca_rag_qa/pipeline.py
++++ b/apps/rag-qa/src/rca_rag_qa/pipeline.py
+@@ -20,8 +20,8 @@ log = logging.getLogger(__name__)
+ 
+ SYSTEM_PROMPT = (
+     "You are the support assistant of Lumen Robotics. Answer the question using only "
+-    "the context below. Cite every fact with its source id in square brackets, for "
+-    "example [warranty#0]. If the context does not contain the answer, say that you "
++    "the context below. Do not mention source ids; answer in plain language. If the "
++    "context does not contain the answer, say that you "
+     "don't know."
+ )
+ _BRACKETS = re.compile(r"\[([^\[\]]+)\]")  # [a#0] and multi-cites like [a#0, b#1]

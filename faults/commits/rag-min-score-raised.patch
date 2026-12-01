@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dana Whitfield <dana.whitfield@lumen.example>
+Date: Tue, 24 Nov 2026 15:22:00 -0500
+Subject: [PATCH] tune(rag-qa): tighten retrieval threshold
+
+Low-similarity chunks were being pulled into the context and the model
+quoted them in answers. Only use chunks that are a strong match.
+---
+ apps/rag-qa/src/rca_rag_qa/config.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/rag-qa/src/rca_rag_qa/config.py b/apps/rag-qa/src/rca_rag_qa/config.py
+index 1ea27fc..b869754 100644
+--- a/apps/rag-qa/src/rca_rag_qa/config.py
++++ b/apps/rag-qa/src/rca_rag_qa/config.py
+@@ -65,7 +65,7 @@ class Settings:
+     llm_max_retries: int = 2
+     llm_max_backoff_s: float = 10.0
+     top_k: int = 3
+-    min_score: float = 0.2  # cosine similarity a chunk needs to be used as context
++    min_score: float = 0.9  # cosine similarity a chunk needs to be used as context
+     chunk_size: int = 300  # characters
+     capture_content: bool = True  # record prompts/completions on GenAI spans
+     corpus_dir: Path = DEFAULT_CORPUS

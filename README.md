@@ -13,7 +13,7 @@ A root-cause-analysis agent over OpenTelemetry traces, plus a small, reproducibl
 | 0 | Scaffolding: uv workspace, docker-compose (Postgres + pgvector, Redis, optional Jaeger), `llm/` provider module with cost tracking | ✅ done |
 | 1 | OTLP collector: receiver → Redis stream → worker → Postgres, attribute normalization, query API, real-SDK smoke test | ✅ done |
 | 2 | Target apps: mock LLM, `rag-qa` (Python), `tool-agent` (Python + LangGraph), `notes-pipeline` (TypeScript); healthy `run --scenario` entry points | ✅ done |
-| 3 | Fault injector + ground truth (30–40 seeded faults, decoys, silent failures) | ⏳ next |
+| 3 | Fault injector + ground truth (30–40 seeded faults, decoys, silent failures) | 🚧 38 faults implemented + verified (13 silent, 9 with decoys); injector runner next |
 | 4 | RCA agent (hand-written tool loop, span-cited reports, issue drafter) | ⏳ |
 | 5 | Benchmark harness, scorer, baselines | ⏳ |
 | 6 | Packaging, results, demo | ⏳ |
@@ -61,6 +61,7 @@ apps/mock-llm/      deterministic OpenAI-compatible mock LLM + fault injection h
 apps/rag-qa/        target app: RAG question answering over a small corpus (rca_rag_qa)
 apps/tool-agent/    target app: LangGraph tool-calling agent (rca_tool_agent)
 apps/notes-pipeline/ target app: TypeScript transcript → summary → action items pipeline
+faults/             fault catalog (ground truth), fault patches, fixture repo builder; injector to come (rca_faults)
 smoke/              end-to-end smoke tests (real SDKs; all app scenarios)
 tests/              repo-level tests and wrappers around the smoke / Node suites
 ```
@@ -113,6 +114,27 @@ For `tool-agent`, restart the mock with `MOCK_LLM_CONFIG=apps/tool-agent/mock`, 
 | `GET /api/v1/traces/{trace_id}/spans/{span_id}` | full span: attributes, resource, events, links |
 | `GET /api/v1/traces/{trace_id}/logs` | logs, optionally `?span_id=` / `?min_severity=` |
 | `GET /api/v1/spans` | span search: status, exception/error type, HTTP status, model, tool, service version, deployment, attributes, time range |
+
+### Faults and the fixture repo
+
+`faults/catalog.yaml` lists the seeded faults and their ground truth (`uv run rca-faults validate`, `uv run rca-faults list`). During a benchmark the apps do not run from this repo. They run from a **generated fixture repo** that holds only the three target apps, without their tests or mock LLM scripts. That way the RCA agent's git tools (blame, log, diff) see a realistic history but never the ground truth.
+
+```bash
+uv run rca-faults fixture build                          # private origin in $RCA_FIXTURE_DIR (default faults/.work, gitignored)
+uv run rca-faults fixture checkout                       # fresh clone of main: healthy runs, env/mock faults
+uv run rca-faults fixture checkout rag-min-score-raised  # fresh clone of fault/rag-min-score-raised
+```
+
+- **`main`** follows the history in `faults/fixture.yaml`: a snapshot of the apps split into commits by fictional authors. SHAs are deterministic: fixed authors, committer and dates, and git config is isolated.
+- **`fault/<id>`** is `main` plus `faults/commits/<id>.patch`, applied with `git am`. There is one such branch for every fault with `mechanism.commit: true`. The patch's first commit is the fault; any later commits are unrelated noise. The build checks that the fault commit is dated after `main` and touches the culprit file.
+- **Checkouts are standalone.** `checkout` prints a path like `checkouts/<hash>/lumen-services`. Each checkout is a fresh single-branch clone, renamed to `main`, with no remote, no reflog, no other branches and no fault id in its path. The agent sees one linear history.
+- **Leak guard.** The build fails if any snapshot line matches a `forbidden` pattern in `faults/fixture.yaml`, such as "fault" or "benchmark", so the apps must not talk about the benchmark that breaks them.
+- **Running from a checkout.** Spans then carry fixture paths and the checkout's `vcs.ref.head.revision`. Python apps need `PYTHONPATH=<checkout>/apps/<app>/src`, which shadows the editable install. `notes-pipeline` runs as `node <checkout>/apps/notes-pipeline/src/cli.ts`, and `node_modules` is linked in automatically. For benchmark runs, set `RCA_FIXTURE_DIR` outside this repo, because absolute paths appear in stack traces.
+- **Adding a commit fault:**
+  1. Build the fixture and `git clone faults/.work/fixture`.
+  2. Edit and commit with a realistic message, author and `GIT_AUTHOR_DATE` (after main's last commit).
+  3. Run `git format-patch -1 --stdout --no-signature --zero-commit > faults/commits/<id>.patch`.
+  4. Rebuild the fixture.
 
 ## Development
 

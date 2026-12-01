@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dana Whitfield <dana.whitfield@lumen.example>
+Date: Fri, 20 Nov 2026 11:30:00 -0500
+Subject: [PATCH] perf(rag-qa): trim the prompt template
+
+Shorter labels save a few tokens on every request.
+---
+ apps/rag-qa/src/rca_rag_qa/pipeline.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/apps/rag-qa/src/rca_rag_qa/pipeline.py b/apps/rag-qa/src/rca_rag_qa/pipeline.py
+index 54d25cd..6d6ac3e 100644
+--- a/apps/rag-qa/src/rca_rag_qa/pipeline.py
++++ b/apps/rag-qa/src/rca_rag_qa/pipeline.py
+@@ -141,5 +141,5 @@ class RagPipeline:
+ @traced("rag.build_prompt")
+ def build_messages(question: str, context: list[RetrievedChunk]) -> list[dict[str, str]]:
+     blocks = "\n\n".join(f"[{c.chunk_id}] {c.text}" for c in context) or "(no context)"
+-    user = f"Context:\n{blocks}\n\nQuestion: {question}"
++    user = f"Context:\n{blocks}\n\nQ: {question}"
+     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
