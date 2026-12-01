@@ -1,0 +1,99 @@
+{
+  "app": "tool-agent",
+  "setup": [
+    "seed"
+  ],
+  "scenarios": [
+    {
+      "id": "seed",
+      "description": "Create the tool_agent schema and upsert the demo rows (setup for DB scenarios).",
+      "command": "seed",
+      "expect": {
+        "equals": {
+          "customers": 3,
+          "orders": 3
+        }
+      }
+    },
+    {
+      "id": "order-total-usd",
+      "description": "Three sequential tools: lookup_order -> get_exchange_rate (HTTP stub) -> calculator.",
+      "command": "ask",
+      "question": "What is the total of order A-1001 in USD?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "USD 1,402.92"
+          ]
+        },
+        "equals": {
+          "tool_calls": [
+            "lookup_order",
+            "get_exchange_rate",
+            "calculator"
+          ],
+          "tool_errors": 0
+        }
+      }
+    },
+    {
+      "id": "return-eligibility",
+      "description": "Two tools in one model turn: lookup_order + search_docs.",
+      "command": "ask",
+      "question": "Has order A-1002 been delivered, and can I still return it?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "2026-12-20"
+          ]
+        },
+        "equals": {
+          "tool_calls": [
+            "lookup_order",
+            "search_docs"
+          ],
+          "tool_errors": 0
+        }
+      }
+    },
+    {
+      "id": "order-customer",
+      "description": "Chained DB lookups: lookup_order -> lookup_customer.",
+      "command": "ask",
+      "question": "Who placed order A-1003?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "Jun Park"
+          ]
+        },
+        "equals": {
+          "tool_calls": [
+            "lookup_order",
+            "lookup_customer"
+          ],
+          "tool_errors": 0
+        }
+      }
+    },
+    {
+      "id": "percent",
+      "description": "Calculator only; needs no database.",
+      "command": "ask",
+      "question": "What is 17.5% of 240?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "is 42"
+          ]
+        },
+        "equals": {
+          "tool_calls": [
+            "calculator"
+          ],
+          "tool_errors": 0
+        }
+      }
+    }
+  ]
+}

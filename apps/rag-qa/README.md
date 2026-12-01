@@ -27,6 +27,25 @@ uv run rag-qa ask "How long is the warranty on a Lumen robot?"
 Each command is one trace. The `trace_id` is printed as JSON on stdout, and the
 exit code is 1 if the command failed (the trace is still flushed).
 
+## Scenarios
+
+`uv run rag-qa run --scenario <id>` runs a named, fixed input from
+[`scenarios.json`](scenarios.json); `uv run rag-qa run --list` lists them. This is the
+entry point the fault injector and the benchmark use. The JSON output is the
+normal command's output plus `scenario`, `expectation_met` and
+`expectation_failures`. A healthy run must produce the output in the scenario's
+`expect` block: `contains` (case-insensitive substring, or list element),
+`equals` (exact JSON) and `length`. The root span gets `rag.scenario`. Exit code 2
+for an unknown scenario.
+
+Scenarios: `ingest` (setup, run it first), then `warranty`, `warranty-exclusions`,
+`battery`, `returns` and `shipping` (one cited chunk each; `context` must contain it,
+so an empty retrieval is never counted as healthy).
+
+`uv run python smoke/run_apps.py` runs every scenario of all 3 apps against real
+collector, worker, query and mock-llm processes. It checks that each trace
+arrives as one complete span tree.
+
 ## Configuration (env)
 
 | Variable | Default | |

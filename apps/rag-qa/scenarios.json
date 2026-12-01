@@ -1,0 +1,129 @@
+{
+  "app": "rag-qa",
+  "setup": [
+    "ingest"
+  ],
+  "scenarios": [
+    {
+      "id": "ingest",
+      "description": "Chunk, embed and store the bundled corpus (setup for every ask scenario).",
+      "command": "ingest",
+      "expect": {
+        "equals": {
+          "documents": 4,
+          "chunks": 9
+        }
+      }
+    },
+    {
+      "id": "warranty",
+      "description": "Single-chunk answer with one citation.",
+      "command": "ask",
+      "question": "How long is the warranty on a Lumen robot?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "two-year limited warranty"
+          ],
+          "context": [
+            "warranty#0"
+          ]
+        },
+        "equals": {
+          "citations": [
+            "warranty#0"
+          ],
+          "invalid_citations": []
+        }
+      }
+    },
+    {
+      "id": "warranty-exclusions",
+      "description": "Answer from the second warranty chunk.",
+      "command": "ask",
+      "question": "What does the warranty not cover?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "liquid damage"
+          ],
+          "context": [
+            "warranty#1"
+          ]
+        },
+        "equals": {
+          "citations": [
+            "warranty#1"
+          ],
+          "invalid_citations": []
+        }
+      }
+    },
+    {
+      "id": "battery",
+      "description": "Battery runtime question.",
+      "command": "ask",
+      "question": "How long does the battery last on one charge?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "150 minutes"
+          ],
+          "context": [
+            "battery#0"
+          ]
+        },
+        "equals": {
+          "citations": [
+            "battery#0"
+          ],
+          "invalid_citations": []
+        }
+      }
+    },
+    {
+      "id": "returns",
+      "description": "Return-policy question.",
+      "command": "ask",
+      "question": "Can I return a robot within 30 days for a refund?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "within 30 days"
+          ],
+          "context": [
+            "returns#0"
+          ]
+        },
+        "equals": {
+          "citations": [
+            "returns#0"
+          ],
+          "invalid_citations": []
+        }
+      }
+    },
+    {
+      "id": "shipping",
+      "description": "Shipping cut-off question.",
+      "command": "ask",
+      "question": "When do orders ship from the warehouse?",
+      "expect": {
+        "contains": {
+          "answer": [
+            "ship the same day"
+          ],
+          "context": [
+            "shipping#0"
+          ]
+        },
+        "equals": {
+          "citations": [
+            "shipping#0"
+          ],
+          "invalid_citations": []
+        }
+      }
+    }
+  ]
+}

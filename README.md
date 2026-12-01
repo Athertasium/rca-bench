@@ -2,12 +2,129 @@
 
 A root-cause-analysis agent over OpenTelemetry traces, plus a small, reproducible benchmark of seeded AI-agent failures.
 
-- **Collector** — OTLP/HTTP receiver for spans + logs (incl. GenAI semantic conventions) from any language or framework.
-- **RCA agent** — walks a failed trace, pulls source / git blame / recent commits, tests hypotheses, and drafts a GitHub issue. Every claim cites span IDs.
-- **Benchmark** — 30–40 seeded faults across 3 in-repo target apps; reports top-1 / top-3 accuracy, cost and time per investigation vs. baselines.
+- **Collector**: an OTLP/HTTP receiver for spans and logs, including the GenAI semantic conventions (`gen_ai.*`). It works with any language or framework.
+- **RCA agent** *(planned)*: walks a failed trace, pulls source, git blame and recent commits, and tests hypotheses against the trace. It then drafts a GitHub issue in which every claim cites span IDs.
+- **Benchmark** *(planned)*: 30–40 seeded faults across 3 in-repo target apps. It reports top-1 and top-3 root-cause accuracy, plus cost and time per investigation, against baselines.
 
-> Status: early scaffolding. Setup and results will be documented here as phases land.
+## Status
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Scaffolding: uv workspace, docker-compose (Postgres + pgvector, Redis, optional Jaeger), `llm/` provider module with cost tracking | ✅ done |
+| 1 | OTLP collector: receiver → Redis stream → worker → Postgres, attribute normalization, query API, real-SDK smoke test | ✅ done |
+| 2 | Target apps: mock LLM, `rag-qa` (Python), `tool-agent` (Python + LangGraph), `notes-pipeline` (TypeScript); healthy `run --scenario` entry points | ✅ done |
+| 3 | Fault injector + ground truth (30–40 seeded faults, decoys, silent failures) | ⏳ next |
+| 4 | RCA agent (hand-written tool loop, span-cited reports, issue drafter) | ⏳ |
+| 5 | Benchmark harness, scorer, baselines | ⏳ |
+| 6 | Packaging, results, demo | ⏳ |
+
+### What works today
+
+- **Ingestion end to end.** The real OTel Python SDK and JS SDK export protobuf and JSON to the collector. Traces land in Postgres as span trees with events and correlated logs, and they can be queried over HTTP (`smoke/run_smoke.py`).
+- **Normalization.** Current OTel semconv names, legacy aliases, OpenInference and OpenLLMetry attributes all map onto 21 typed facts per span: model, tokens, tool name, exception, HTTP status, `code.*` source location, service version, deployment id and VCS revision.
+- **Three instrumented target apps** that run fully offline against a deterministic, OpenAI-compatible mock LLM:
+
+  | App | Stack | Healthy scenarios | Spans per trace |
+  |---|---|---|---|
+  | `rag-qa` | Python, pgvector | `ingest` + 5 questions with citations | 21 (ingest) / 9 |
+  | `tool-agent` | Python, LangGraph, 5 tools (DB, HTTP, calculator, docs) | `seed` + 4 tool-calling questions | 3–19 |
+  | `notes-pipeline` | TypeScript (Node ≥ 22.18), OTel JS SDK | 3 meeting transcripts | 16 |
+
+- **All 14 healthy scenarios pass end to end** (`smoke/run_apps.py`). Each one runs through the real CLI against real collector, worker, query and mock-llm processes. Each run meets its expected output and arrives as one complete span tree: one root, no orphans, no error spans, and `code.function.name` on every span.
+- **Tests:** 633 pytest tests (including integration tests and the Node test suite via a wrapper). ruff, mypy (strict) and `tsc` are clean.
+
+Benchmark results (top-1 / top-3 accuracy, $ and time per investigation) will be added here after Phase 5.
+
+## Architecture
+
+```
+Target apps (OTel SDK) ──OTLP/HTTP──► collector (FastAPI) ─► Redis stream ─► worker ─► Postgres (traces, spans, events, logs)
+                                                                                      │
+fault-injector ─(scenario + ground_truth.json)──► runs app ──► trace_id ─────────────┤
+                                                                                      ▼
+                     RCA agent (hand-written tool loop, own llm/ module) ◄── tools: get_trace, get_span, search_spans,
+                                                                                      get_logs, fetch_source, git_blame,
+                                                                                      recent_commits, deploy_meta
+                          │
+                          ├─► RCA report (JSON, every claim → span_ids) ─► draft GitHub issue (local md by default)
+                          └─► scorer (vs ground truth) ─► bench results (md + JSON)
+```
+
+The collector, query API, mock LLM and target apps exist today. The fault injector, RCA agent and scorer come in Phases 3–5.
+
+## Repository layout
+
+```
+collector/          OTLP receiver, ingest worker, migrations, normalization, query API  (rca_collector)
+llm/                provider adapters (Anthropic), retries/timeouts, cost from a price table (rca_llm)
+apps/mock-llm/      deterministic OpenAI-compatible mock LLM + fault injection hooks (rca_mock_llm)
+apps/rag-qa/        target app: RAG question answering over a small corpus (rca_rag_qa)
+apps/tool-agent/    target app: LangGraph tool-calling agent (rca_tool_agent)
+apps/notes-pipeline/ target app: TypeScript transcript → summary → action items pipeline
+smoke/              end-to-end smoke tests (real SDKs; all app scenarios)
+tests/              repo-level tests and wrappers around the smoke / Node suites
+```
+
+Each package has its own README with configuration and telemetry details.
 
 ## Quick start
 
-_Coming soon._ Copy `.env.example` to `.env` to configure providers.
+Prerequisites: [uv](https://docs.astral.sh/uv/), Docker, and Node ≥ 22.18 (for `notes-pipeline` and the JS smoke test).
+
+```bash
+uv sync                                   # Python 3.12 workspace
+npm ci --prefix apps/notes-pipeline
+npm ci --prefix smoke/js
+cp .env.example .env                      # reference config; no API key needed with the mock LLM
+docker compose up -d                      # Postgres (pgvector) :5432 + Redis :6379   (--profile jaeger for Jaeger UI)
+export DATABASE_URL=postgresql://rca:rca@localhost:5432/rca   # uv does not load .env: export what you need
+uv run rca-migrate                        # apply the collector schema
+```
+
+Start the pipeline, one process per terminal:
+
+```bash
+uv run rca-collector                      # OTLP/HTTP on 127.0.0.1:4318  (POST /v1/traces, /v1/logs)
+uv run rca-worker                         # Redis stream → Postgres
+uv run rca-query                          # query API on 127.0.0.1:8001
+MOCK_LLM_CONFIG=apps/rag-qa/mock uv run rca-mock-llm   # mock LLM on :8090, loaded with ONE app's replies
+```
+
+Run a healthy scenario. Each run is one trace, and its `trace_id` is printed as JSON:
+
+```bash
+export MOCK_LLM_URL=http://127.0.0.1:8090
+uv run rag-qa run --list
+uv run rag-qa run --scenario ingest       # setup scenario, run it first
+uv run rag-qa run --scenario warranty
+# {"trace_id": "…", "answer": "… [warranty#0].", …, "scenario": "warranty", "expectation_met": true, …}
+
+curl http://127.0.0.1:8001/api/v1/traces/<trace_id>        # the span tree
+```
+
+For `tool-agent`, restart the mock with `MOCK_LLM_CONFIG=apps/tool-agent/mock`, then run `uv run tool-agent run --scenario seed` followed by any ask scenario. For `notes-pipeline`, use `MOCK_LLM_CONFIG=apps/notes-pipeline/mock` and run `node apps/notes-pipeline/src/cli.ts run --scenario launch-review`. Load one app's mock replies at a time: the catch-all rules of different apps shadow each other.
+
+### Query API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/traces?failed=true` | list traces (newest first, keyset pagination) |
+| `GET /api/v1/traces/{trace_id}` | trace as a depth-first span tree |
+| `GET /api/v1/traces/{trace_id}/spans/{span_id}` | full span: attributes, resource, events, links |
+| `GET /api/v1/traces/{trace_id}/logs` | logs, optionally `?span_id=` / `?min_severity=` |
+| `GET /api/v1/spans` | span search: status, exception/error type, HTTP status, model, tool, service version, deployment, attributes, time range |
+
+## Development
+
+```bash
+uv run pytest                     # unit tests (skips integration + live-LLM tests)
+uv run pytest -m ""               # everything, incl. Postgres/Redis integration tests, smoke tests and the Node suite
+uv run ruff check . && uv run ruff format --check .
+uv run mypy <paths>               # strict
+npm run lint --prefix apps/notes-pipeline   # prettier + tsc
+
+uv run python smoke/run_smoke.py  # real OTel Python + JS SDKs → collector → query API
+uv run python smoke/run_apps.py   # every healthy scenario of the 3 apps, end to end (~2.5 min)
+```
+
+The integration tests and the smoke runs use throwaway databases and Redis streams, so they don't touch your dev data.

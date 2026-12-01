@@ -63,7 +63,9 @@ def test_main_prints_json_and_exits(
             FakeTelemetry.shut = True
 
     monkeypatch.setattr(cli, "init_telemetry", FakeTelemetry)
-    monkeypatch.setattr(cli, "run_command", lambda args: (1, {"trace_id": "t", "q": args.question}))
+    monkeypatch.setattr(
+        cli, "run_command", lambda args, scenario=None: (1, {"trace_id": "t", "q": args.question})
+    )
     with pytest.raises(SystemExit) as exc:
         cli.main(["ask", "hello"])
     assert exc.value.code == 1 and FakeTelemetry.shut

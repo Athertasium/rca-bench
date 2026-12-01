@@ -53,7 +53,7 @@ def test_main_prints_json_and_exits(
 
     monkeypatch.setattr(cli, "init_telemetry", FakeTelemetry)
     monkeypatch.setattr(
-        cli, "run_command", lambda args: (0, {"trace_id": "t", "ok": args.question})
+        cli, "run_command", lambda args, scenario=None: (0, {"trace_id": "t", "ok": args.question})
     )
     with pytest.raises(SystemExit) as exc:
         cli.main(["ask", "hello"])
