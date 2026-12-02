@@ -1,4 +1,5 @@
 """`rca-agent investigate TRACE_ID --repo PATH`: investigate one trace, print the result.
+`rca-agent draft RESULT.json`: draft a GitHub issue (local markdown) from a result.
 
 The result (JSON: status, report, steps, tool calls, cost, duration) goes to --out or
 stdout; progress and warnings to stderr. Exit 0 = reported, 1 = no valid report,
@@ -7,6 +8,12 @@ stdout; progress and warnings to stderr. Exit 0 = reported, 1 = no valid report,
 LLM: LLM_PROVIDER / LLM_MODEL / LLM_TIMEOUT_S / LLM_MAX_ATTEMPTS (rca_llm), key from
 ANTHROPIC_API_KEY. Query API: --query-url or $RCA_QUERY_URL. GitHub (optional,
 --github OWNER/NAME): token from $GITHUB_TOKEN; the local clone stays the fallback.
+
+draft re-checks the report's citations against the trace (--offline: skip the check) and
+writes RESULT.issue.md. --post OWNER/NAME also posts it: only to $GITHUB_SANDBOX_REPO, and
+only after a person at a terminal has typed the repo name (hand edits to the file are
+not posted: the text shown is). Exit 0 = done, 1 = not posted,
+2 = no draft.
 """
 
 from __future__ import annotations
@@ -14,13 +21,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import dataclasses
+import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
 
 from rca_agent.context import TraceContext, load_trace_context
+from rca_agent.issue import IssueDraft, PostRefusedError, draft_issue, post_issue, stored_report
 from rca_agent.loop import Budget, Investigation, Investigator, dumps
+from rca_agent.report import ReportError, parse_report, parse_report_schema_only
 from rca_agent.telemetry import setup_tracing
 from rca_agent.tools import GitHubConfig, ToolError, build_toolbox
 from rca_agent.tools.github import GitHubRepo
@@ -83,7 +93,71 @@ def _parser() -> argparse.ArgumentParser:
         help="trace the agent's own run to this collector (e.g. http://127.0.0.1:4318); "
         "default $RCA_AGENT_OTLP_ENDPOINT, else not traced",
     )
+    draft = sub.add_parser("draft", help="draft a GitHub issue from an investigation result")
+    draft.add_argument("result", type=Path, help="JSON written by investigate --out")
+    draft.add_argument("--query-url", default=os.environ.get("RCA_QUERY_URL", DEFAULT_QUERY_URL))
+    draft.add_argument("--offline", action="store_true", help="do not check citations")
+    draft.add_argument("--out", type=Path, help="default: RESULT with suffix .issue.md")
+    draft.add_argument("--force", action="store_true", help="overwrite an existing draft file")
+    draft.add_argument(
+        "--post", metavar="OWNER/NAME", help="also post it ($GITHUB_SANDBOX_REPO only; asks first)"
+    )
     return parser
+
+
+def build_draft(path: Path, query_url: str, offline: bool) -> IssueDraft:
+    result = json.loads(path.read_text(encoding="utf-8"))
+    data = stored_report(result)
+    if offline:
+        return draft_issue(parse_report_schema_only(data), spans=None)
+    context = load_trace_context(QueryClient(query_url), str(result.get("trace_id") or ""))
+    report = parse_report(data, trace_id=context.trace_id, spans=context.spans)
+    return draft_issue(
+        report, spans=context.spans, service=context.service,
+        revision=context.revision,
+    )  # fmt: skip
+
+
+def approve_at_terminal(draft: IssueDraft, repo: str, visibility: str) -> bool:
+    """Show exactly what would be sent; only the typed repo name counts as a yes."""
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        _warn("posting needs a person at a terminal")
+        return False
+    rule = "=" * 70
+    print(f"{rule}\n{draft.title}\n\n{draft.body}{rule}", file=sys.stderr)
+    question = f"Post this issue to {repo} ({visibility})? Type the repo name to confirm: "
+    print(question, end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip() == repo
+
+
+def draft_command(args: argparse.Namespace) -> int:
+    out = args.out or args.result.with_suffix(".issue.md")
+    try:
+        draft = build_draft(args.result, args.query_url, args.offline)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w" if args.force else "x", encoding="utf-8", newline="\n") as file:
+            file.write(draft.to_markdown())
+    except FileExistsError:
+        _warn(f"{out} already exists; use --force to overwrite it")
+        return 2
+    except (ToolError, ReportError, OSError, ValueError, KeyError, TypeError) as err:
+        _warn(f"no draft: {err}")
+        return 2
+    _warn(f"draft written to {out}")
+    if not args.post:
+        return 0
+    try:
+        url = post_issue(
+            draft, args.post,
+            sandbox=os.environ.get("GITHUB_SANDBOX_REPO", ""),
+            token=os.environ.get("GITHUB_TOKEN", ""),
+            approve=approve_at_terminal,
+        )  # fmt: skip
+    except PostRefusedError as err:
+        _warn(f"not posted: {err}")
+        return 1
+    print(url)
+    return 0
 
 
 async def investigate(
@@ -121,6 +195,12 @@ def _flush(provider: Any) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "draft":
+        return draft_command(args)
+    return investigate_command(args)
+
+
+def investigate_command(args: argparse.Namespace) -> int:
     try:
         query = QueryClient(args.query_url)
         context = load_trace_context(query, args.trace_id)

@@ -75,7 +75,7 @@ class GitHubRepo:
         self.config = config
         self._opener = urllib.request.build_opener(_NoRedirect)
 
-    def _request(
+    def request(
         self, path: str, body: Any = None, accept: str = "application/vnd.github+json"
     ) -> Any:
         url = f"{self.config.api_url.rstrip('/')}{path}"
@@ -111,7 +111,7 @@ class GitHubRepo:
         return f"/repos/{quote(self.config.owner, safe='')}/{quote(self.config.name, safe='')}"
 
     def describe(self) -> dict[str, Any]:
-        commit = self._request(
+        commit = self.request(
             f"{self._repo()}/commits/{urllib.parse.quote(self.config.ref, safe='')}"
         )
         return {"backend": "github", "repository": f"{self.config.owner}/{self.config.name}",
@@ -120,7 +120,7 @@ class GitHubRepo:
     def read(self, path: str) -> str:
         quoted = urllib.parse.quote(path)
         ref = urllib.parse.quote(self.config.ref, safe="")
-        data = self._request(f"{self._repo()}/contents/{quoted}?ref={ref}")
+        data = self.request(f"{self._repo()}/contents/{quoted}?ref={ref}")
         if not isinstance(data, dict) or data.get("type") != "file":
             raise ToolError(f"{path!r} is not a file")
         if data.get("encoding") != "base64":  # files over 1 MB come without content
@@ -130,7 +130,7 @@ class GitHubRepo:
     def blame(self, path: str, start: int, end: int) -> list[dict[str, Any]]:
         variables = {"owner": self.config.owner, "name": self.config.name,
                      "ref": self.config.ref, "path": path}  # fmt: skip
-        data = self._request("/graphql", {"query": _BLAME_QUERY, "variables": variables})
+        data = self.request("/graphql", {"query": _BLAME_QUERY, "variables": variables})
         obj = ((data.get("data") or {}).get("repository") or {}).get("object") or {}
         if "blame" not in obj:
             raise ToolError(f"no blame for {path!r} at {self.config.ref}")
@@ -150,7 +150,7 @@ class GitHubRepo:
         params = {"sha": self.config.ref, "per_page": str(limit)}
         if path:
             params["path"] = path
-        items = self._request(f"{self._repo()}/commits?{urllib.parse.urlencode(params)}")
+        items = self.request(f"{self._repo()}/commits?{urllib.parse.urlencode(params)}")
         commits = []
         for i, item in enumerate(items[:limit]):
             entry = {"sha": item["sha"], "author": item["commit"]["author"]["name"],
@@ -158,14 +158,14 @@ class GitHubRepo:
                      "subject": clip(item["commit"]["message"].split("\n")[0],
                                      MAX_SUBJECT_CHARS)}  # fmt: skip
             if i < FILES_FOR_COMMITS:  # one request per commit: only for the newest few
-                detail = self._request(f"{self._repo()}/commits/{item['sha']}")
+                detail = self.request(f"{self._repo()}/commits/{item['sha']}")
                 files = [clip(f["filename"], MAX_PATH_CHARS) for f in detail.get("files", [])]
                 entry |= {"files": files[:MAX_FILES], "files_total": len(files)}
             commits.append(entry)
         return commits
 
     def show(self, commit: str) -> dict[str, Any]:
-        data = self._request(f"{self._repo()}/commits/{commit}")
+        data = self.request(f"{self._repo()}/commits/{commit}")
         files = data.get("files", [])
         diff = "\n".join(f"--- {f['filename']}\n{f.get('patch', '')}" for f in files)
         return {

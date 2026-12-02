@@ -28,9 +28,10 @@ import redis
 from run_apps import as_url
 from run_smoke import REDIS_URL, ROOT, SmokeError, check, fetch_trace, services, throwaway_db
 
+from rca_agent.cli import main as rca_agent_main
 from rca_agent.cli import pinned_repo
 from rca_agent.context import load_trace_context
-from rca_agent.loop import Investigator
+from rca_agent.loop import Investigation, Investigator, dumps
 from rca_agent.telemetry import AGENT_SPAN, SERVICE_NAME, setup_tracing
 from rca_agent.tools import build_toolbox
 from rca_agent.tools.repo import LocalGitRepo
@@ -131,6 +132,20 @@ def investigate_scripted(
         f"${result.cost.cost_usd:.4f}"
     )
     check_agent_trace(query_url, result)
+    check_issue_draft(query_url, result, fault_commit)
+
+
+def check_issue_draft(query_url: str, result: Investigation, fault_commit: str) -> None:
+    """4.5: the stored result becomes a local draft, its citations re-checked."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "result.json"
+        path.write_text(dumps(result), encoding="utf-8")
+        code = rca_agent_main(["draft", str(path), "--query-url", query_url])
+        check(code == 0, f"draft exited {code}")
+        text = path.with_suffix(".issue.md").read_text(encoding="utf-8")
+    check(fault_commit in text and result.trace_id in text, "draft misses commit or trace")
+    check("was checked to exist" in text, "draft is not verified")
+    print(f"  ok  issue draft     {len(text)} chars")
 
 
 def check_agent_trace(query_url: str, result: Any) -> None:
