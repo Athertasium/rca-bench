@@ -15,6 +15,22 @@ input_per_mtok = 2.00
 output_per_mtok = 10.00
 cache_read_per_mtok = 0.10
 
+# OpenRouter (https://openrouter.ai/api/v1/models, checked 2026-12-02). The :free variant
+# must have its own entry: lookup falls back to the longest prefix (the paid model).
+[models."nvidia/nemotron-3-ultra-550b-a55b"]
+input_per_mtok = 0.50
+output_per_mtok = 2.15
+cache_read_per_mtok = 0.10
+
+[models."nvidia/nemotron-3-ultra-550b-a55b:free"]
+input_per_mtok = 0.0
+output_per_mtok = 0.0
+
+# build.nvidia.com trial endpoints (no charge, rate limited)
+[models."nvidia-api/"]
+input_per_mtok = 0.0
+output_per_mtok = 0.0
+
 # Haiku 5.5 is tiered on prompt length: >100K input tokens uses the long-context rate.
 [models."claude-haiku-5-5"]
 input_per_mtok = 0.10

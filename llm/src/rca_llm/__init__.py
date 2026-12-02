@@ -9,6 +9,7 @@ from rca_llm.errors import (
     RateLimitError,
     RetriesExhaustedError,
     RetryableError,
+    RouteUnavailableError,
     TransientError,
     UnknownModelPriceError,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "RetriesExhaustedError",
     "RetryPolicy",
     "RetryableError",
+    "RouteUnavailableError",
     "TextBlock",
     "ToolResultBlock",
     "ToolSpec",

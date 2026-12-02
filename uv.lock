@@ -1280,10 +1280,14 @@ version = "0.1.0"
 source = { editable = "llm" }
 dependencies = [
     { name = "anthropic" },
+    { name = "openai" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "anthropic", specifier = ">=2.14" }]
+requires-dist = [
+    { name = "anthropic", specifier = ">=2.14" },
+    { name = "openai", specifier = ">=3.60" },
+]
 
 [[package]]
 name = "rca-mock-llm"

@@ -29,6 +29,10 @@ class PermanentError(LLMError):
     """Auth, bad request, missing config: retrying will not help."""
 
 
+class RouteUnavailableError(PermanentError):
+    """This key/model cannot serve any more (quota exhausted, refused): use another one."""
+
+
 class UnknownModelPriceError(LLMError):
     """No price entry for a model while strict pricing is on."""
 
