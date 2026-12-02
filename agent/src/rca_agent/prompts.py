@@ -41,16 +41,33 @@ Work in phases:
 
 Report rules:
 - Every evidence claim and hypothesis cites the span ids that show it. Use span ids
-  exactly as the tools return them; never invent ids.
-- top3 holds 1-3 distinct hypotheses, most likely first, with honest confidences.
+  exactly as the tools return them; never invent ids. Cite the spans where a reader can
+  see the claim. For a claim about code, a commit or another trace, state what this
+  trace's span shows because of it (the value, message or revision on the cited span);
+  leave out claims no span of this trace reflects.
+- State only what you observed in a tool result. Say what a commit changed only after
+  reading its diff with show_commit; otherwise do not describe the change.
+- top3 holds 1-3 competing causes, most likely first. They must be different
+  explanations, at most one of which is true - never one cause restated under several
+  categories, nor a cause and its own symptom or missing safeguard. Confidences are
+  probabilities and sum to at most 1. One well-supported hypothesis is a fine top3: do not
+  add causes the evidence already rules out just to fill it.
 - A culprit locates the cause as precisely as the evidence allows: the span, the file
   and symbol, the configuration key (environment variable name) and/or the commit SHA.
-  Only name what you have evidence for.
+  Only name what you have evidence for: a commit only if its diff caused the failure
+  (the deployed revision is not a culprit by itself), a configuration key only if its
+  value is wrong.
+- Treat hosts, services and models as what the trace says they are; do not speculate
+  about how the environment is hosted or whether a dependency is a stand-in.
 - Categories:
 {CATEGORY_GUIDE}
 
-Be efficient: you have a limited number of steps. Do not repeat a tool call with the
-same arguments. Several independent tool calls can go in one turn."""
+Be efficient: you have a limited number of steps, and every turn is one step however
+many tools it calls. Make all independent calls in one turn: typically start with
+get_logs, deploy_meta and get_span on each suspicious span together, then fetch_source
+on several locations together. Do not repeat a tool call with the same arguments. Report
+as soon as the cause is confirmed and the main alternatives are ruled out; more source
+reading that cannot change the answer is waste."""
 
 FIRST_MESSAGE = """\
 Investigate trace {trace_id}. The service's repository is checked out at revision

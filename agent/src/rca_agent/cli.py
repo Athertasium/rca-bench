@@ -5,8 +5,9 @@ The result (JSON: status, report, steps, tool calls, cost, duration) goes to --o
 stdout; progress and warnings to stderr. Exit 0 = reported, 1 = no valid report,
 2 = setup error (bad arguments, trace unreadable, missing credentials).
 
-LLM: LLM_PROVIDER / LLM_MODEL / LLM_TIMEOUT_S / LLM_MAX_ATTEMPTS (rca_llm), key from
-ANTHROPIC_API_KEY. Query API: --query-url or $RCA_QUERY_URL. GitHub (optional,
+LLM: LLM_PROVIDER / LLM_MODEL / LLM_TIMEOUT_S / LLM_TOTAL_TIMEOUT_S / LLM_MAX_ATTEMPTS
+(rca_llm), key from ANTHROPIC_API_KEY or OPENROUTER_API_KEY.
+Query API: --query-url or $RCA_QUERY_URL. GitHub (optional,
 --github OWNER/NAME): token from $GITHUB_TOKEN; the local clone stays the fallback.
 
 draft re-checks the report's citations against the trace (--offline: skip the check) and
@@ -84,6 +85,8 @@ def _parser() -> argparse.ArgumentParser:
     inv.add_argument("--model", help="default: $LLM_MODEL or rca_llm's default")
     inv.add_argument("--max-steps", type=int, default=Budget.max_steps)
     inv.add_argument("--max-tokens", type=int, default=Budget.max_tokens)
+    inv.add_argument("--max-output-tokens", type=int, default=Budget.max_output_tokens,
+                     help="per call; reasoning models need more")  # fmt: skip
     inv.add_argument("--max-cost", type=float, default=None, help="USD")
     inv.add_argument("--temperature", type=float, default=None)
     inv.add_argument("--out", type=Path, help="write the result JSON here (default stdout)")
@@ -166,7 +169,8 @@ async def investigate(
     settings = LLMSettings.from_env()
     model = args.model or settings.model
     budget = Budget(max_steps=args.max_steps, max_tokens=args.max_tokens,
-                    max_cost_usd=args.max_cost)  # fmt: skip
+                    max_cost_usd=args.max_cost,
+                    max_output_tokens=args.max_output_tokens)  # fmt: skip
     provider = setup_tracing(args.otlp_endpoint) if args.otlp_endpoint else None
     try:
         async with build_client(settings) as client:

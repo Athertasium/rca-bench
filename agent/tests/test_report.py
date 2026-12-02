@@ -327,3 +327,11 @@ def test_inline_keeps_properties_named_title_and_rejects_cycles() -> None:
     loop: dict[str, Any] = {"A": {"properties": {"a": {"$ref": "#/$defs/A"}}}}
     with pytest.raises(ValueError, match="recursive schema reference A -> A"):
         schema_module._inline({"$ref": "#/$defs/A"}, loop)
+
+
+def test_confidences_are_probabilities_of_competing_causes() -> None:
+    data = _report()
+    data["top3"][1]["confidence"] = 0.2  # with 0.8: exactly 1
+    parse_report(data, trace_id=TRACE, spans=SPANS)
+    data["top3"][1]["confidence"] = 0.5
+    assert any("sum to 1.30, must be at most 1" in p for p in _problems(data))

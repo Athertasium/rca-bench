@@ -25,6 +25,7 @@ import json
 import logging
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -123,6 +124,7 @@ class Investigation:
     duration_s: float
     problems: tuple[str, ...] = ()  # of the last rejected report
     error: str | None = None
+    models: Mapping[str, int] = field(default_factory=dict)  # calls per answering model
     agent_trace_id: str | None = None  # the agent's own trace (self-instrumentation)
 
     def to_dict(self) -> dict[str, Any]:
@@ -130,6 +132,7 @@ class Investigation:
         return {
             "trace_id": self.trace_id,
             "model": self.model,
+            "models": dict(self.models),
             "status": self.status,
             "report": None if self.report is None else self.report.model_dump(mode="json"),
             "steps": self.steps,
@@ -390,6 +393,7 @@ class Investigator:
         return Investigation(
             trace_id=self.context.trace_id,
             model=self.model,
+            models=Counter(c.model for c in state.completions),
             status=status,
             report=report,
             steps=len(state.completions),

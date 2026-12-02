@@ -245,8 +245,8 @@ class Hypothesis(_Frozen):
 class RcaReport(_Frozen):
     """Root-cause analysis of one trace. Rules: every evidence claim and every hypothesis
     cites >= 1 span id of the investigated trace; a culprit's span_name must be a span of
-    that trace; top3 holds 1-3 distinct hypotheses, ordered by confidence (most likely
-    first) - the first one is the report's answer."""
+    that trace; top3 holds 1-3 competing hypotheses, ordered by confidence (most likely
+    first; confidences sum to at most 1) - the first one is the report's answer."""
 
     trace_id: TraceId
     root_cause: Text
@@ -269,6 +269,11 @@ class RcaReport(_Frozen):
         if confidences != sorted(confidences, reverse=True):
             raise ValueError(
                 f"top3 must be ordered by confidence, most likely first: {confidences}"
+            )
+        if sum(confidences) > 1 + 1e-6:
+            raise ValueError(
+                f"top3 confidences are probabilities of competing causes: {confidences} sum to "
+                f"{sum(confidences):.2f}, must be at most 1"
             )
         keys = [(h.category, h.culprit) for h in value]
         if len(set(keys)) != len(keys):
