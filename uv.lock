@@ -6,6 +6,7 @@ requires-python = ">=3.12, <3.14"
 members = [
     "rca-agent",
     "rca-bench",
+    "rca-bench-harness",
     "rca-collector",
     "rca-faults",
     "rca-llm",
@@ -1177,6 +1178,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "rca-agent" },
+    { name = "rca-bench-harness" },
     { name = "rca-collector" },
     { name = "rca-faults" },
     { name = "rca-llm" },
@@ -1205,6 +1207,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "rca-agent", editable = "agent" },
+    { name = "rca-bench-harness", editable = "bench" },
     { name = "rca-collector", editable = "collector" },
     { name = "rca-faults", editable = "faults" },
     { name = "rca-llm", editable = "llm" },
@@ -1228,6 +1231,29 @@ dev = [
     { name = "types-jsonschema", specifier = ">=4.26.0.20261006" },
     { name = "types-protobuf", specifier = ">=7.35.1.20261122" },
     { name = "types-pyyaml", specifier = ">=6.0.12" },
+]
+
+[[package]]
+name = "rca-bench-harness"
+version = "0.1.0"
+source = { editable = "bench" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "rca-agent" },
+    { name = "rca-collector" },
+    { name = "rca-faults" },
+    { name = "rca-llm" },
+    { name = "redis" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "rca-agent", editable = "agent" },
+    { name = "rca-collector", editable = "collector" },
+    { name = "rca-faults", editable = "faults" },
+    { name = "rca-llm", editable = "llm" },
+    { name = "redis", specifier = ">=5.2" },
 ]
 
 [[package]]

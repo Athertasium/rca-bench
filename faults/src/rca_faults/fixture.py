@@ -37,7 +37,15 @@ from typing import Any
 from rca_faults.catalog import COMMITS_DIR, REPO_ROOT, Catalog, FaultSpec
 from rca_faults.fixture_spec import FixtureError, FixtureSpec, load_spec
 
-__all__ = ["FixtureError", "Manifest", "build", "checkout", "load_manifest", "work_dir"]
+__all__ = [
+    "FixtureError",
+    "Manifest",
+    "build",
+    "checkout",
+    "discard_checkouts",
+    "load_manifest",
+    "work_dir",
+]
 
 FIXTURE = "fixture"  # the private origin (never handed to an app or the agent)
 CHECKOUTS = "checkouts"
@@ -294,6 +302,11 @@ def _discard(path: Path, work: Path) -> None:
         func(target)
 
     shutil.rmtree(path, onexc=_writable)
+
+
+def discard_checkouts(work: Path) -> None:
+    """Delete every checkout under `work` (links are removed, never followed)."""
+    _discard(work / CHECKOUTS, work)
 
 
 # --- checkout ----------------------------------------------------------------------------

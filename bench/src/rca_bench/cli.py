@@ -1,0 +1,234 @@
+"""Command line of the benchmark harness.
+
+rca-bench run [--apps all|APP,APP] [--faults ID,ID] [--model M] [--repeats 3] [--out DIR]
+    inject the faults, investigate every trace, collect the reports. The same command with
+    the same --out continues an unfinished run. Exit 0 = complete, 3 = paused (resume it),
+    2 = cannot run.
+rca-bench score DIR [--judge] [--price-as MODEL]
+    accuracy, citations, cost and time of the answers so far -> DIR/score.json. --judge also
+    asks an LLM about half-right hypotheses (reported apart). --price-as adds what the tokens
+    would have cost at another model's prices (for free routes).
+rca-bench status DIR     progress of a run
+rca-bench clean DIR      drop the run's databases (the results stay)
+
+Needs Postgres and Redis ($DATABASE_URL, $REDIS_URL; `docker compose up -d`) and the LLM
+settings of rca_llm (LLM_PROVIDER, keys, ...).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+import psycopg
+import redis
+
+from rca_agent.loop import Budget
+from rca_bench import config, results, runner, scoring, stack, stores
+from rca_bench.errors import BenchError
+from rca_bench.investigate import agent_process
+from rca_bench.judge import cached_judge
+from rca_faults.catalog import REPO_ROOT, CatalogError, load_catalog
+from rca_faults.fixture import FixtureError
+from rca_llm import LLMSettings, ModelPrice, PriceTable, UnknownModelPriceError, build_client
+
+# 127.0.0.1, not localhost: Windows tries ::1 first (+2 s per connection)
+DEFAULT_DATABASE_URL = "postgresql://rca:rca@127.0.0.1:5432/rca"  # docker-compose dev stack
+DEFAULT_REDIS_URL = "redis://127.0.0.1:6379/0"
+EXIT_PAUSED = 3
+_ERRORS = (
+    *(BenchError, CatalogError, FixtureError),
+    UnknownModelPriceError,
+    *(ValueError, OSError, psycopg.Error, redis.RedisError),
+)
+
+
+def _csv(text: str) -> list[str]:
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return value
+
+
+def _positive_usd(text: str) -> float:
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("must be > 0")
+    return value
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="rca-bench", description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="run or resume a benchmark")
+    run.add_argument("--apps", type=_csv, default=["all"], help="all, or app names")
+    run.add_argument("--faults", type=_csv, default=[], help="only these fault ids")
+    run.add_argument("--model", help="default: $LLM_MODEL or rca_llm's default")
+    run.add_argument("--repeats", type=_positive, default=3)
+    run.add_argument("--out", type=Path, help="default bench/results/raw/bench-<utc>")
+    run.add_argument("--max-steps", type=_positive, default=Budget.max_steps)
+    run.add_argument("--max-tokens", type=_positive, default=Budget.max_tokens)
+    run.add_argument("--max-output-tokens", type=_positive, default=8192)
+    run.add_argument("--temperature", type=float, default=None)
+    run.add_argument(
+        "--max-cost", type=_positive_usd, metavar="USD", help="pause once the run has cost this"
+    )
+    run.add_argument(
+        "--max-llm-errors", type=_positive, default=runner.Limits.max_llm_errors,
+        help="pause after this many unfinished investigations in a row",
+    )  # fmt: skip
+    score = sub.add_parser("score", help="score the answers of a run")
+    score.add_argument("out", type=Path)
+    score.add_argument("--judge", action="store_true", help="LLM tie-break, reported apart")
+    score.add_argument("--judge-model", metavar="M", help="default: $LLM_MODEL (the agent's own!)")
+    score.add_argument("--price-as", metavar="MODEL", help="also price the tokens as MODEL")
+    for name, text in (("status", "progress of a run"), ("clean", "drop a run's databases")):
+        sub.add_parser(name, help=text).add_argument("out", type=Path)
+    return parser
+
+
+def _say(message: str) -> None:
+    print(message, flush=True)
+
+
+def _admin_url() -> str:
+    return os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
+
+
+def _prepare(args: argparse.Namespace, out: Path, fault_ids: list[str]) -> config.RunConfig:
+    """The run in `out`: a new one, or the existing one if the settings are the same."""
+    agent = config.agent_config(
+        LLMSettings.from_env(),
+        model=args.model,
+        max_steps=args.max_steps,
+        max_tokens=args.max_tokens,
+        max_output_tokens=args.max_output_tokens,
+        temperature=args.temperature,
+    )
+    run = config.load_run(out)
+    if run is not None:
+        config.check_resumable(run, fault_ids, args.repeats, agent)
+        return run
+    if out.exists() and any(out.iterdir()):
+        raise BenchError(f"{out} is not empty and holds no run")
+    run = config.new_run(fault_ids, args.repeats, agent)
+    config.save_run(out, run)
+    return run
+
+
+def _run(args: argparse.Namespace) -> int:
+    catalog = load_catalog()
+    fault_ids = config.select_faults(catalog, args.apps, args.faults)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out: Path = (args.out or REPO_ROOT / "bench" / "results" / "raw" / f"bench-{stamp}").resolve()
+    run = _prepare(args, out, fault_ids)
+    _say(f"run {run.run_id}: {run.agent.model} ({run.agent.provider}) -> {out}")
+    infra = runner.Infra(
+        _admin_url(),
+        os.environ.get("REDIS_URL") or DEFAULT_REDIS_URL,
+        stack.service_env(os.environ),
+    )
+    investigate = agent_process(run.agent, stack.agent_env(os.environ))
+    limits = runner.Limits(args.max_llm_errors, args.max_cost)
+    outcome = runner.execute(run, out, catalog, infra, investigate, limits, _say)
+    _say(f"{outcome}: {summary(out)}")
+    if outcome == "complete":
+        return 0
+    _say(f"to continue, run the same command with --out {out}")
+    return EXIT_PAUSED
+
+
+def summary(out: Path) -> str:
+    try:
+        rows = json.loads((out / results.INDEX).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return "nothing investigated yet"
+    counts = Counter(str(r["status"]) for r in rows)
+    cost = sum(r["cost"].get("cost_usd") or 0.0 for r in rows if "cost" in r)
+    cost += sum(r["failed_tries_cost_usd"] for r in rows)
+    parts = ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
+    return f"{len(rows)} investigations: {parts}; ${cost:.4f}"
+
+
+def _existing(out: Path) -> config.RunConfig:
+    run = config.load_run(out)
+    if run is None:
+        raise BenchError(f"no run in {out}")
+    return run
+
+
+def _price(model: str | None) -> ModelPrice | None:
+    if model is None:
+        return None
+    price = PriceTable.default().lookup(model)
+    if price.long_context_threshold is not None:  # results only hold totals of many calls
+        raise BenchError(f"--price-as {model}: its price depends on the size of each call")
+    return price
+
+
+def _read_spans(run: config.RunConfig) -> Callable[[Sequence[str]], scoring.TraceSpans]:
+    def read(trace_ids: Sequence[str]) -> scoring.TraceSpans:
+        try:
+            if not stores.exists(_admin_url(), run.database):
+                return {}
+            url = stores.database_url(_admin_url(), run.database)
+            return stores.read_spans(url, trace_ids)
+        except psycopg.Error as err:  # can still score; citations are marked unverified
+            print(f"rca-bench: cannot read the traces: {err}", file=sys.stderr)
+            return {}
+
+    return read
+
+
+def _score(args: argparse.Namespace, run: config.RunConfig) -> None:
+    out: Path = args.out
+    if not runner.is_injected(out):
+        raise BenchError("nothing to score: the faults were not injected yet")
+    truth = runner.load_truth(out)
+    runner.check_truth(run, truth)
+    planned = results.slots(out, truth)
+    price = _price(args.price_as)
+    judge, judge_model = None, None
+    if args.judge:
+        settings = LLMSettings.from_env()
+        judge_model = args.judge_model or settings.model
+        judge = cached_judge(out, judge_model, lambda: build_client(settings))
+    traces = [str(s.truth["trace_id"]) for s in planned if s.truth["valid"]]
+    spans = scoring.load_spans(out, traces, _read_spans(run))
+    score = scoring.score_run(planned, spans, judge=judge, price=price)
+    score = {"run_id": run.run_id, "model": run.agent.model, "judge_model": judge_model,
+             "price_as": args.price_as, **score}  # fmt: skip
+    config.write_json(out / scoring.SCORE, score)
+    _say(scoring.text(score))
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "run":
+            return _run(args)
+        run = _existing(args.out)
+        if args.command == "score":
+            _score(args, run)
+        elif args.command == "status":
+            _say(f"run {run.run_id} ({run.agent.model}): {summary(args.out)}")
+        else:
+            _say(f"dropped {', '.join(runner.clean(run, _admin_url()))}")
+    except _ERRORS as err:
+        print(f"rca-bench: {err}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

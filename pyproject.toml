@@ -12,6 +12,7 @@ dependencies = [
     "rca-tool-agent",
     "rca-faults",
     "rca-agent",
+    "rca-bench-harness",
 ]
 
 [dependency-groups]
@@ -37,7 +38,7 @@ package = false
 # Workspace members (collector, llm, agent, bench, faults, apps/*) are added
 # here as each package is created in later steps.
 [tool.uv.workspace]
-members = ["llm", "collector", "apps/mock-llm", "apps/rag-qa", "apps/tool-agent", "faults", "agent"]
+members = ["llm", "collector", "apps/mock-llm", "apps/rag-qa", "apps/tool-agent", "faults", "agent", "bench"]
 
 [tool.uv.sources]
 rca-llm = { workspace = true }
@@ -47,9 +48,10 @@ rca-rag-qa = { workspace = true }
 rca-tool-agent = { workspace = true }
 rca-faults = { workspace = true }
 rca-agent = { workspace = true }
+rca-bench-harness = { workspace = true }
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests", "apps/rag-qa/tests", "apps/tool-agent/tests", "faults/tests", "agent/tests"]
+testpaths = ["tests", "llm/tests", "collector/tests", "apps/mock-llm/tests", "apps/rag-qa/tests", "apps/tool-agent/tests", "faults/tests", "agent/tests", "bench/tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not llm and not integration'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -71,7 +73,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ASYNC", "S"]
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["rca_llm", "rca_collector", "rca_mock_llm", "rca_rag_qa", "rca_tool_agent", "rca_faults", "rca_agent"]
+known-first-party = ["rca_llm", "rca_collector", "rca_mock_llm", "rca_rag_qa", "rca_tool_agent", "rca_faults", "rca_agent", "rca_bench"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]
