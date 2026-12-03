@@ -8,6 +8,9 @@ rca-bench score DIR [--judge] [--price-as MODEL]
     accuracy, citations, cost and time of the answers so far -> DIR/score.json. --judge also
     asks an LLM about half-right hypotheses (reported apart). --price-as adds what the tokens
     would have cost at another model's prices (for free routes).
+rca-bench baseline DIR heuristic|single-call
+    answer the same traces without the agent (see `baselines`); resumable like `run`, same
+    exit codes. `score` then compares them with the agent.
 rca-bench status DIR     progress of a run
 rca-bench clean DIR      drop the run's databases (the results stay)
 
@@ -25,14 +28,15 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import redis
 
 from rca_agent.loop import Budget
-from rca_bench import config, results, runner, scoring, stack, stores
+from rca_bench import baselines, config, results, runner, scoring, stack, stores
 from rca_bench.errors import BenchError
-from rca_bench.investigate import agent_process
+from rca_bench.investigate import Investigate, agent_process
 from rca_bench.judge import cached_judge
 from rca_faults.catalog import REPO_ROOT, CatalogError, load_catalog
 from rca_faults.fixture import FixtureError
@@ -92,6 +96,11 @@ def _parser() -> argparse.ArgumentParser:
     score.add_argument("--judge", action="store_true", help="LLM tie-break, reported apart")
     score.add_argument("--judge-model", metavar="M", help="default: $LLM_MODEL (the agent's own!)")
     score.add_argument("--price-as", metavar="MODEL", help="also price the tokens as MODEL")
+    baseline = sub.add_parser("baseline", help="answer the run's traces without the agent")
+    baseline.add_argument("out", type=Path)
+    baseline.add_argument("name", choices=baselines.NAMES)
+    baseline.add_argument("--max-cost", type=_positive_usd, metavar="USD")
+    baseline.add_argument("--max-llm-errors", type=_positive, default=runner.Limits.max_llm_errors)
     for name, text in (("status", "progress of a run"), ("clean", "drop a run's databases")):
         sub.add_parser(name, help=text).add_argument("out", type=Path)
     return parser
@@ -133,11 +142,7 @@ def _run(args: argparse.Namespace) -> int:
     out: Path = (args.out or REPO_ROOT / "bench" / "results" / "raw" / f"bench-{stamp}").resolve()
     run = _prepare(args, out, fault_ids)
     _say(f"run {run.run_id}: {run.agent.model} ({run.agent.provider}) -> {out}")
-    infra = runner.Infra(
-        _admin_url(),
-        os.environ.get("REDIS_URL") or DEFAULT_REDIS_URL,
-        stack.service_env(os.environ),
-    )
+    infra = _infra()
     investigate = agent_process(run.agent, stack.agent_env(os.environ))
     limits = runner.Limits(args.max_llm_errors, args.max_cost)
     outcome = runner.execute(run, out, catalog, infra, investigate, limits, _say)
@@ -205,11 +210,47 @@ def _score(args: argparse.Namespace, run: config.RunConfig) -> None:
         judge = cached_judge(out, judge_model, lambda: build_client(settings))
     traces = [str(s.truth["trace_id"]) for s in planned if s.truth["valid"]]
     spans = scoring.load_spans(out, traces, _read_spans(run))
-    score = scoring.score_run(planned, spans, judge=judge, price=price)
-    score = {"run_id": run.run_id, "model": run.agent.model, "judge_model": judge_model,
-             "price_as": args.price_as, **score}  # fmt: skip
-    config.write_json(out / scoring.SCORE, score)
-    _say(scoring.text(score))
+    about = {"run_id": run.run_id, "model": run.agent.model, "judge_model": judge_model,
+             "price_as": args.price_as}  # fmt: skip
+    scores: dict[str, dict[str, Any]] = {}
+    for method, home in {"agent": out, **_baseline_dirs(out)}.items():
+        answers = results.slots(home, truth)
+        score = scoring.score_run(answers, spans, judge=judge, price=price)
+        scores[method] = {**about, "method": method, **score}
+        config.write_json(home / scoring.SCORE, scores[method])
+        _say(f"--- {method}\n{scoring.text(scores[method])}")
+    if len(scores) > 1:
+        comparison = scoring.compare(scores)
+        config.write_json(out / "comparison.json", {**about, **comparison})
+        _say(scoring.comparison_text(comparison))
+
+
+def _baseline_dirs(out: Path) -> dict[str, Path]:
+    homes = {name: baselines.directory(out, name) for name in baselines.NAMES}
+    return {n: h for n, h in homes.items() if (h / baselines.BASELINE_FILE).exists()}
+
+
+def _baseline(args: argparse.Namespace, run: config.RunConfig) -> int:
+    if not runner.is_injected(args.out):
+        raise BenchError("no traces yet: start the run first (rca-bench run)")
+    home = baselines.freeze(args.out, run, args.name)
+    investigate: Investigate = baselines.heuristic
+    if args.name == baselines.SINGLE_CALL:
+        settings = baselines.llm_settings(run.agent)
+        investigate = baselines.single_call(run.agent, lambda: build_client(settings))
+    infra = _infra()
+    limits = runner.Limits(args.max_llm_errors, args.max_cost)
+    outcome = runner.execute_baseline(run, args.out, home, infra, investigate, limits, _say)
+    _say(f"{args.name} {outcome}: {summary(home)}")
+    return 0 if outcome == "complete" else EXIT_PAUSED
+
+
+def _infra() -> runner.Infra:
+    return runner.Infra(
+        _admin_url(),
+        os.environ.get("REDIS_URL") or DEFAULT_REDIS_URL,
+        stack.service_env(os.environ),
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -218,6 +259,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "run":
             return _run(args)
         run = _existing(args.out)
+        if args.command == "baseline":
+            return _baseline(args, run)
         if args.command == "score":
             _score(args, run)
         elif args.command == "status":

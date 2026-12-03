@@ -182,7 +182,7 @@ class _Desk:
     store_url: str
     view_url: str
     query_url: str
-    work: Path
+    work: Path | None  # None: no repository (baselines)
     investigate: Investigate
 
     def run(self, slot: Slot, visible: list[str]) -> tuple[dict[str, Any] | None, str]:
@@ -210,7 +210,8 @@ class _Desk:
         # the agent writes outside <out>, whose paths name the fault
         with tempfile.TemporaryDirectory(prefix="lumen-") as tmp:
             answer = Path(tmp) / "result.json"
-            job = Job(trace_id, self.query_url, repo_for(slot, self.work))
+            repo = repo_for(slot, self.work) if self.work else Path(tmp)  # empty
+            job = Job(trace_id, self.query_url, repo)
             problem = self.investigate(job, answer)
             if answer.exists():
                 shutil.copyfile(answer, slot.partial)
@@ -229,7 +230,7 @@ def _work_through(
     desk: _Desk,
     todo: list[Slot],
     planned: list[Slot],
-    truth: Mapping[str, Any],
+    visible: Callable[[Slot], list[str]],
     out: Path,
     limits: Limits,
     progress: Progress,
@@ -241,7 +242,7 @@ def _work_through(
         if limits.max_cost_usd is not None and spent >= limits.max_cost_usd:
             progress(f"stopping: ${spent:.2f} spent (limit ${limits.max_cost_usd:.2f})")
             return
-        result, problem = desk.run(slot, healthy_traces(truth, slot.truth["app"]))
+        result, problem = desk.run(slot, visible(slot))
         progress(f"  {slot.label}: {_line(result) if result else problem}")
         write_json(out / results.INDEX, results.index(planned))
         failed = result is None or result["status"] in results.RETRY_STATUSES
@@ -255,12 +256,17 @@ def investigate_all(
     run: RunConfig,
     out: Path,
     infra: Infra,
-    work: Path,
+    work: Path | None,
     truth: Mapping[str, Any],
     investigate: Investigate,
     limits: Limits,
     progress: Progress,
 ) -> Outcome:
+    """Results go to `out`. Without a fixture (`work`) only the trace itself is visible."""
+
+    def visible(slot: Slot) -> list[str]:
+        return healthy_traces(truth, slot.truth["app"]) if work else []
+
     planned = results.slots(out, truth)
     todo = results.unfinished(planned)
     write_json(out / results.INDEX, results.index(planned))
@@ -273,7 +279,7 @@ def investigate_all(
         with stack.query_api(infra.env, view_url, out / "logs" / "query.log") as query_url:
             store_url = stores.database_url(infra.admin_url, run.database)
             desk = _Desk(store_url, view_url, query_url, work, investigate)
-            _work_through(desk, todo, planned, truth, out, limits, progress)
+            _work_through(desk, todo, planned, visible, out, limits, progress)
     finally:
         stores.drop(infra.admin_url, view)
     return "paused" if results.unfinished(planned) else "complete"
@@ -305,6 +311,26 @@ def execute(
         if invalid:
             progress(f"not investigated (injection invalid): {', '.join(invalid)}")
         return investigate_all(run, out, infra, work, truth, investigate, limits, progress)
+
+
+def execute_baseline(
+    run: RunConfig,
+    out: Path,
+    home: Path,
+    infra: Infra,
+    investigate: Investigate,
+    limits: Limits,
+    progress: Progress = print,
+) -> Outcome:
+    """Answer the injected traces of the run in `out` with a baseline, into `home`."""
+    with stores.exclusive(infra.admin_url, run.database):
+        if not is_injected(out):
+            raise BenchError("no traces yet: start the run first (rca-bench run)")
+        truth = load_truth(out)
+        check_truth(run, truth)
+        if not stores.exists(infra.admin_url, run.database):
+            raise BenchError(f"the traces of this run are gone (no database {run.database})")
+        return investigate_all(run, home, infra, None, truth, investigate, limits, progress)
 
 
 def clean(run: RunConfig, admin_url: str) -> tuple[str, ...]:

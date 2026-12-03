@@ -360,6 +360,34 @@ def score_run(
     }
 
 
+def compare(scores: Mapping[str, Row]) -> Row:
+    """The same investigations only: those that every method has answered. Methods without
+    any answer are left out (and listed), or nothing would be comparable."""
+    skipped = [name for name, s in scores.items() if not s["rows"]]
+    scores = {name: s for name, s in scores.items() if s["rows"]}
+    keys = [{(r["fault_id"], r["repeat"]) for r in s["rows"]} for s in scores.values()]
+    common = set.intersection(*keys) if keys else set()
+    methods: dict[str, Row] = {}
+    for name, score in scores.items():
+        rows = [r for r in score["rows"] if (r["fault_id"], r["repeat"]) in common]
+        methods[name] = {
+            "held_out": accuracy([r for r in rows if not r["tuned_on"]]),
+            "all": accuracy(rows),
+            "silent": accuracy([r for r in rows if r["silent"]]),
+            "decoys": accuracy([r for r in rows if r["decoys"]]),
+            "cost_usd": amounts(r["cost_usd"] for r in rows),
+            "priced_as_usd": amounts(r["priced_as_usd"] for r in rows),
+            "duration_s": amounts(r["duration_s"] for r in rows),
+        }
+    answered = {name: len(s["rows"]) for name, s in scores.items()}
+    return {
+        "investigations": len(common),
+        "answered": answered,
+        "no_answers_yet": skipped,
+        "methods": methods,
+    }
+
+
 # --- text ---------------------------------------------------------------------------------
 
 
@@ -408,7 +436,7 @@ def text(score: Row) -> str:
         f"{c['first_submission_accepted']}/{c['submitted']} accepted at first submission"
     )
     lines.append(_amount("billed", score["cost_usd"], " USD"))
-    if score["cost_usd"]["total"] == 0:
+    if score["cost_usd"]["total"] == 0 and score["model_calls"]:
         lines.append("  free routes: not a cost; use --price-as")
     if score["tries_of_unknown_cost"]:
         lines.append(f"  {score['tries_of_unknown_cost']} tries of unknown cost")
@@ -426,4 +454,23 @@ def text(score: Row) -> str:
         )
     if score["invalid_runs"]:
         lines.append(f"left out (injection invalid): {', '.join(score['invalid_runs'])}")
+    return "\n".join(lines)
+
+
+def comparison_text(comparison: Row) -> str:
+    lines = [
+        f"same {comparison['investigations']} investigations (top-1 / top-3); "
+        f"answered: {comparison['answered']}"
+    ]
+    if comparison["no_answers_yet"]:
+        lines.append(f"  not compared, no answers yet: {comparison['no_answers_yet']}")
+    for name, m in comparison["methods"].items():
+        parts = [
+            f"{label} {_pct(m[key]['top1'])} / {_pct(m[key]['top3'])}"
+            for key, label in (("held_out", "held out"), ("all", "all"), ("silent", "silent"))
+        ]
+        cost = m["priced_as_usd"]["mean"]
+        cost = m["cost_usd"]["mean"] if cost is None else cost
+        parts.append("$ ?" if cost is None else f"${cost:.4f}")
+        lines.append(f"  {name:<12} " + "   ".join(parts))
     return "\n".join(lines)

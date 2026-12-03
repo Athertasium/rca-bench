@@ -30,7 +30,7 @@ from rca_agent.context import load_trace_context
 from rca_agent.loop import Investigator, dumps
 from rca_agent.tools import build_toolbox
 from rca_agent.tools.traces import QueryClient
-from rca_bench import cli, config, results, runner, scoring, stack, stores
+from rca_bench import baselines, cli, config, results, runner, scoring, stack, stores
 from rca_bench.investigate import Job
 from rca_faults.catalog import load_catalog
 from rca_llm import (
@@ -98,6 +98,40 @@ def check_isolation(agent: ScriptedAgent, truth: dict[str, Any]) -> None:
         check(run["fault_id"] not in text and "fault" not in text, f"path leaks: {text}")
 
 
+def single_call_client() -> LLMClient:
+    usage = Usage(input_tokens=1000, output_tokens=100)
+    call = ToolUseBlock("r", "submit_report", {"root_cause": "not a valid report"})
+    script = [ProviderResponse(MODEL, (call,), "tool_use", usage)]
+    return LLMClient(FakeProvider(script), PriceTable.default())
+
+
+def run_baselines(out: Path, infra: runner.Infra) -> None:
+    """The heuristic finds what errors show and nothing silent; one call has no repair."""
+    env = {**os.environ, "DATABASE_URL": infra.admin_url}
+    command = [*CLI, "baseline", str(out), baselines.HEURISTIC]
+    code = subprocess.run(command, env=env, cwd=ROOT, check=False).returncode  # noqa: S603
+    check(code == 0, f"rca-bench baseline exited {code}")
+    run = config.load_run(out)
+    assert run is not None  # noqa: S101
+    home = baselines.freeze(out, run, baselines.SINGLE_CALL)
+    method = baselines.single_call(run.agent, single_call_client)
+    outcome = runner.execute_baseline(run, out, home, infra, method, runner.Limits())
+    check(outcome == "complete", f"single-call: {outcome}")
+    rows = json.loads((home / results.INDEX).read_text(encoding="utf-8"))
+    check([r["status"] for r in rows] == ["invalid_report"] * 6, f"single-call: {rows}")
+
+
+def check_baseline_scores(out: Path) -> None:
+    comparison = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    check(comparison["investigations"] == 6, "comparison")
+    check(set(comparison["methods"]) == {"agent", *baselines.NAMES}, "methods")
+    home = baselines.directory(out, baselines.HEURISTIC)
+    score = json.loads((home / scoring.SCORE).read_text(encoding="utf-8"))
+    top1 = {fault: s["top1"] for fault, s in score["per_fault"].items()}
+    check(top1["rag-min-score-raised"] == 0, f"heuristic found a silent fault: {top1}")
+    check(top1["tool-fx-api-rate-limited"] == 2, f"heuristic missed a plain 429: {top1}")
+
+
 def check_score(out: Path, infra: runner.Infra) -> None:
     """The scripted reports blame the root span: all misses, every citation real."""
     env = {**os.environ, "DATABASE_URL": infra.admin_url}
@@ -139,7 +173,9 @@ def scripted(out: Path, infra: runner.Infra) -> None:
         check(all(r["cost"]["cost_usd"] > 0 for r in rows), "cost missing")
         check(not stores.exists(infra.admin_url, f"{run.database}_view"), "view left behind")
         print(f"  ok  {cli.summary(out)}")
+        run_baselines(out, infra)
         check_score(out, infra)
+        check_baseline_scores(out)
     finally:
         runner.clean(run, infra.admin_url)
     check(not stores.exists(infra.admin_url, run.database), "database left behind")
