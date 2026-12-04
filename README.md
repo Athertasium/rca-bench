@@ -113,18 +113,6 @@ flowchart LR
 - **Benchmark** (`faults/`, `bench/`). The apps run from a **generated fixture repo** with a realistic commit history. Each commit fault is a real commit on its own branch, so blame and diffs find real evidence, and the repo never contains the ground truth: a leak guard fails the build if the apps mention it. Each investigation sees only the app's healthy traces plus the investigated one.
 - **Scoring.** A hypothesis counts when its category is accepted and it names everything an accepted culprit sets (span, file, symbol, config key, commit), and it is not a decoy span. An LLM judge exists only as a separately reported tie-break.
 
-## Status
-
-| Phase | What | State |
-|---|---|---|
-| 0 | Scaffolding: uv workspace, docker-compose, `llm/` provider module with retries and cost tracking | ✅ |
-| 1 | OTLP collector: receiver → Redis stream → worker → Postgres, normalization, query API, real-SDK smoke test | ✅ |
-| 2 | Target apps: mock LLM, `rag-qa`, `tool-agent`, `notes-pipeline`; `run --scenario` entry points | ✅ |
-| 3 | Fault catalog (38 faults: 13 silent, 9 with decoys), fixture repo, injector + ground truth | ✅ |
-| 4 | RCA agent: tools, loop, report validation, self-tracing, issue drafter | ✅ |
-| 5 | Benchmark harness, scorer, baselines, published results | ✅ |
-| 6 | Packaging: README, demo, resume line | 🚧 |
-
 ## Add a fault
 
 1. **Pick the app and scenario.** Use a non-setup scenario from `apps/<app>/scenarios.json`.
