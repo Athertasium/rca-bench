@@ -24,6 +24,27 @@ Read these with the [disclosures](bench/results/2026-12-04.md#disclosures) in mi
 - The agent was answered by a mix of free routes and models.
 - The single-call baseline gets no chance to repair a rejected report, and 16 of its 33 answers failed validation (15 of them only for a malformed `config_key`).
 
+## Demo
+
+One benchmark case, `rag-search-order-flipped`. A commit flips the sort order of the vector search, so the RAG app answers from irrelevant chunks. **No span errors**, and the heuristic baseline finds nothing.
+
+**The trace** (replayed into Jaeger). Every span is green. The highlighted `rag.retrieve` span carries a warning log, not an error.
+
+![Jaeger trace of the failing request](docs/demo/jaeger-trace.png)
+
+**The agent's report** next to the ground truth, which the agent never saw. It read the retrieval code with `fetch_source`, saw with `deploy_meta` that the revision changed since the last healthy run, and read that commit's diff with `show_commit`. Every evidence claim cites span IDs from the trace.
+
+![RCA report beside the ground truth](docs/demo/rca-report.png)
+
+<details>
+<summary><b>The drafted GitHub issue</b>: citations re-checked against the live trace; posting needs a flag and typed approval</summary>
+
+![Drafted GitHub issue](docs/demo/draft-issue.png)
+
+</details>
+
+Regenerate with `uv run python smoke/demo.py`. It needs the benchmark run's database and Docker, and makes no LLM call.
+
 ## Reproduce
 
 Prerequisites: [uv](https://docs.astral.sh/uv/), Docker, Node ≥ 22.18, and an LLM key. Put the LLM settings in a gitignored env file, for example `.env.local`. The settings below are the published run's:
@@ -211,6 +232,7 @@ npm run lint --prefix apps/notes-pipeline   # prettier + tsc
 uv run python smoke/run_smoke.py  # real OTel Python + JS SDKs → collector → query API
 uv run python smoke/run_apps.py   # every healthy scenario of the 3 apps (~2.5 min)
 uv run python smoke/run_bench.py  # the benchmark pipeline with a scripted model (~5 min)
+uv run python smoke/demo.py       # docs/demo/*.png from a scored run (Jaeger replay, report, issue)
 ```
 
 The integration tests and smoke runs use throwaway databases and Redis streams, so they don't touch your dev data.
