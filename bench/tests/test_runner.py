@@ -189,6 +189,14 @@ def test_cost_limit_counts_earlier_spending(world: World, tmp_path: Path) -> Non
     assert statuses(out).count("reported") == 2
 
 
+def test_batches(world: World, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert go(world, out, lambda job: {}, batch=3) == "paused"
+    assert statuses(out) == ["reported"] * 3 + ["pending"]
+    assert go(world, out, lambda job: {}, batch=3) == "complete"
+    assert world.injections == 1
+
+
 def test_view_is_dropped_when_the_harness_fails(world: World, tmp_path: Path) -> None:
     def crash(job: Job) -> dict[str, Any]:
         raise RuntimeError("no")

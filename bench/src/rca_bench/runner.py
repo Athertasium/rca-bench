@@ -50,6 +50,7 @@ class Limits:
 
     max_llm_errors: int = 3  # investigations in a row that did not finish
     max_cost_usd: float | None = None  # whole run, incl. unfinished investigations
+    batch: int | None = None  # investigations in this session
 
 
 @dataclass(frozen=True)
@@ -237,7 +238,10 @@ def _work_through(
 ) -> None:
     """Investigate until done or a limit is hit; every result is on disk right away."""
     errors = 0
-    for slot in todo:
+    for done, slot in enumerate(todo):
+        if limits.batch is not None and done >= limits.batch:
+            progress(f"stopping: batch of {limits.batch} done")
+            return
         spent = results.spent_usd(planned)
         if limits.max_cost_usd is not None and spent >= limits.max_cost_usd:
             progress(f"stopping: ${spent:.2f} spent (limit ${limits.max_cost_usd:.2f})")

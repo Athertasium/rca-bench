@@ -11,6 +11,9 @@ rca-bench score DIR [--judge] [--price-as MODEL]
 rca-bench baseline DIR heuristic|single-call
     answer the same traces without the agent (see `baselines`); resumable like `run`, same
     exit codes. `score` then compares them with the agent.
+rca-bench publish DIR NAME [--results-dir bench/results]
+    results of a complete, scored run -> <results-dir>/NAME.json + NAME.md (the generated
+    block of an existing NAME.md is replaced; text around it is kept)
 rca-bench status DIR     progress of a run
 rca-bench clean DIR      drop the run's databases (the results stay)
 
@@ -23,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -34,7 +38,7 @@ import psycopg
 import redis
 
 from rca_agent.loop import Budget
-from rca_bench import baselines, config, results, runner, scoring, stack, stores
+from rca_bench import baselines, config, publish, results, runner, scoring, stack, stores
 from rca_bench.errors import BenchError
 from rca_bench.investigate import Investigate, agent_process
 from rca_bench.judge import cached_judge
@@ -64,6 +68,21 @@ def _positive(text: str) -> int:
     return value
 
 
+_RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)  # Windows
+
+
+def _result_name(text: str) -> str:
+    """A plain file stem: no separators, no '..', no trailing dot, no Windows device name."""
+    if (
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", text)
+        or ".." in text
+        or text.endswith(".")
+        or _RESERVED.fullmatch(text)
+    ):
+        raise argparse.ArgumentTypeError("letters, digits, '.', '_' and '-' only")
+    return text
+
+
 def _positive_usd(text: str) -> float:
     value = float(text)
     if not value > 0:
@@ -87,6 +106,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--max-cost", type=_positive_usd, metavar="USD", help="pause once the run has cost this"
     )
+    run.add_argument("--batch", type=_positive, metavar="N", help="pause after N investigations")
     run.add_argument(
         "--max-llm-errors", type=_positive, default=runner.Limits.max_llm_errors,
         help="pause after this many unfinished investigations in a row",
@@ -99,8 +119,13 @@ def _parser() -> argparse.ArgumentParser:
     baseline = sub.add_parser("baseline", help="answer the run's traces without the agent")
     baseline.add_argument("out", type=Path)
     baseline.add_argument("name", choices=baselines.NAMES)
+    baseline.add_argument("--batch", type=_positive, metavar="N", help="pause after N of them")
     baseline.add_argument("--max-cost", type=_positive_usd, metavar="USD")
     baseline.add_argument("--max-llm-errors", type=_positive, default=runner.Limits.max_llm_errors)
+    publish_ = sub.add_parser("publish", help="write the results of a scored run")
+    publish_.add_argument("out", type=Path)
+    publish_.add_argument("name", type=_result_name, help="e.g. 2026-12-04")
+    publish_.add_argument("--results-dir", type=Path, default=REPO_ROOT / "bench" / "results")
     for name, text in (("status", "progress of a run"), ("clean", "drop a run's databases")):
         sub.add_parser(name, help=text).add_argument("out", type=Path)
     return parser
@@ -144,7 +169,7 @@ def _run(args: argparse.Namespace) -> int:
     _say(f"run {run.run_id}: {run.agent.model} ({run.agent.provider}) -> {out}")
     infra = _infra()
     investigate = agent_process(run.agent, stack.agent_env(os.environ))
-    limits = runner.Limits(args.max_llm_errors, args.max_cost)
+    limits = runner.Limits(args.max_llm_errors, args.max_cost, args.batch)
     outcome = runner.execute(run, out, catalog, infra, investigate, limits, _say)
     _say(f"{outcome}: {summary(out)}")
     if outcome == "complete":
@@ -239,7 +264,7 @@ def _baseline(args: argparse.Namespace, run: config.RunConfig) -> int:
         settings = baselines.llm_settings(run.agent)
         investigate = baselines.single_call(run.agent, lambda: build_client(settings))
     infra = _infra()
-    limits = runner.Limits(args.max_llm_errors, args.max_cost)
+    limits = runner.Limits(args.max_llm_errors, args.max_cost, args.batch)
     outcome = runner.execute_baseline(run, args.out, home, infra, investigate, limits, _say)
     _say(f"{args.name} {outcome}: {summary(home)}")
     return 0 if outcome == "complete" else EXIT_PAUSED
@@ -263,6 +288,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _baseline(args, run)
         if args.command == "score":
             _score(args, run)
+        elif args.command == "publish":
+            paths = publish.publish(args.out, args.results_dir, args.name)
+            _say("wrote " + ", ".join(str(p) for p in paths))
         elif args.command == "status":
             _say(f"run {run.run_id} ({run.agent.model}): {summary(args.out)}")
         else:

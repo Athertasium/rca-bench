@@ -1,0 +1,2009 @@
+{
+  "version": 1,
+  "name": "2026-12-04",
+  "run": {
+    "run_id": "96bab7ed",
+    "created_at": "2026-12-03T13:13:16.044381+00:00",
+    "faults": 33,
+    "repeats": 1,
+    "price_as": "nvidia/nemotron-3-ultra-550b-a55b",
+    "agent": {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "fallbacks": [
+        "nvidia-nemotron",
+        "nvidia-kimi"
+      ],
+      "max_steps": 20,
+      "max_tokens": 400000,
+      "timeout_s": 120.0,
+      "total_timeout_s": 900.0,
+      "max_attempts": 6,
+      "code_sha256": "affd68a1f008d15a6d535d7317dd6deb2a2f0ff41d310e665e35638b94605671"
+    }
+  },
+  "investigations": 33,
+  "methods": {
+    "agent": {
+      "all": {
+        "n": 33,
+        "top1": 31,
+        "top3": 31,
+        "top1_category": 31,
+        "top1_culprit": 32,
+        "top1_wrong_commit": 2
+      },
+      "held_out": {
+        "n": 33,
+        "top1": 31,
+        "top3": 31,
+        "top1_category": 31,
+        "top1_culprit": 32,
+        "top1_wrong_commit": 2
+      },
+      "silent": {
+        "n": 11,
+        "top1": 10,
+        "top3": 10,
+        "top1_category": 10,
+        "top1_culprit": 11,
+        "top1_wrong_commit": 0
+      },
+      "decoys": {
+        "n": 7,
+        "top1": 7,
+        "top3": 7,
+        "top1_category": 7,
+        "top1_culprit": 7,
+        "top1_wrong_commit": 0
+      },
+      "statuses": {
+        "reported": 33
+      },
+      "citations": {
+        "reports": 33,
+        "unverified_reports": 0,
+        "cited": 140,
+        "not_in_trace": 0,
+        "fully_valid_reports": 33,
+        "first_submission_accepted": 4,
+        "submitted": 33
+      },
+      "billed_usd": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "total": 0.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "priced_as_usd": {
+        "mean": 0.07468673636363636,
+        "p50": 0.075942,
+        "total": 2.4646623,
+        "n": 33,
+        "unknown": 0
+      },
+      "duration_s": {
+        "mean": 297.6463636363636,
+        "p50": 218.077,
+        "total": 9822.33,
+        "n": 33,
+        "unknown": 0
+      },
+      "steps": {
+        "mean": 14.787878787878787,
+        "p50": 16.0,
+        "total": 488.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "answered_by": {
+        "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b": 25,
+        "nvidia-api/moonshotai/kimi-k3.1-pro+nvidia-api/nvidia/nemotron-3-ultra-550b-a55b": 4,
+        "nvidia/nemotron-3-ultra-550b-a55b:free": 3,
+        "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b+nvidia/nemotron-3-ultra-550b-a55b:free": 1
+      },
+      "model_calls": {
+        "nvidia-api/moonshotai/kimi-k3.1-pro": 6,
+        "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b": 426,
+        "nvidia/nemotron-3-ultra-550b-a55b:free": 56
+      },
+      "failed_tries": 1
+    },
+    "heuristic": {
+      "all": {
+        "n": 33,
+        "top1": 12,
+        "top3": 13,
+        "top1_category": 17,
+        "top1_culprit": 13,
+        "top1_wrong_commit": 0
+      },
+      "held_out": {
+        "n": 33,
+        "top1": 12,
+        "top3": 13,
+        "top1_category": 17,
+        "top1_culprit": 13,
+        "top1_wrong_commit": 0
+      },
+      "silent": {
+        "n": 11,
+        "top1": 0,
+        "top3": 0,
+        "top1_category": 0,
+        "top1_culprit": 0,
+        "top1_wrong_commit": 0
+      },
+      "decoys": {
+        "n": 7,
+        "top1": 1,
+        "top3": 2,
+        "top1_category": 2,
+        "top1_culprit": 1,
+        "top1_wrong_commit": 0
+      },
+      "statuses": {
+        "reported": 33
+      },
+      "citations": {
+        "reports": 33,
+        "unverified_reports": 0,
+        "cited": 63,
+        "not_in_trace": 0,
+        "fully_valid_reports": 33,
+        "first_submission_accepted": 33,
+        "submitted": 33
+      },
+      "billed_usd": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "total": 0.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "priced_as_usd": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "total": 0.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "duration_s": {
+        "mean": 0.1136969696969697,
+        "p50": 0.111,
+        "total": 3.7520000000000002,
+        "n": 33,
+        "unknown": 0
+      },
+      "steps": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "total": 0.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "answered_by": {
+        "none": 33
+      },
+      "model_calls": {},
+      "failed_tries": 0
+    },
+    "single-call": {
+      "all": {
+        "n": 33,
+        "top1": 8,
+        "top3": 9,
+        "top1_category": 13,
+        "top1_culprit": 10,
+        "top1_wrong_commit": 5
+      },
+      "held_out": {
+        "n": 33,
+        "top1": 8,
+        "top3": 9,
+        "top1_category": 13,
+        "top1_culprit": 10,
+        "top1_wrong_commit": 5
+      },
+      "silent": {
+        "n": 11,
+        "top1": 2,
+        "top3": 3,
+        "top1_category": 4,
+        "top1_culprit": 3,
+        "top1_wrong_commit": 2
+      },
+      "decoys": {
+        "n": 7,
+        "top1": 1,
+        "top3": 1,
+        "top1_category": 2,
+        "top1_culprit": 2,
+        "top1_wrong_commit": 0
+      },
+      "statuses": {
+        "invalid_report": 16,
+        "reported": 17
+      },
+      "citations": {
+        "reports": 17,
+        "unverified_reports": 0,
+        "cited": 89,
+        "not_in_trace": 0,
+        "fully_valid_reports": 17,
+        "first_submission_accepted": 17,
+        "submitted": 33
+      },
+      "billed_usd": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "total": 0.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "priced_as_usd": {
+        "mean": 0.008732881818181819,
+        "p50": 0.00797585,
+        "total": 0.28818509999999997,
+        "n": 33,
+        "unknown": 0
+      },
+      "duration_s": {
+        "mean": 43.076,
+        "p50": 37.891,
+        "total": 1421.508,
+        "n": 33,
+        "unknown": 0
+      },
+      "steps": {
+        "mean": 1.0,
+        "p50": 1.0,
+        "total": 33.0,
+        "n": 33,
+        "unknown": 0
+      },
+      "answered_by": {
+        "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b": 33
+      },
+      "model_calls": {
+        "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b": 33
+      },
+      "failed_tries": 0
+    }
+  },
+  "agent_groups": {
+    "app": {
+      "notes-pipeline": {
+        "n": 10,
+        "top1": 9,
+        "top3": 9,
+        "top1_category": 9,
+        "top1_culprit": 9,
+        "top1_wrong_commit": 0
+      },
+      "rag-qa": {
+        "n": 12,
+        "top1": 12,
+        "top3": 12,
+        "top1_category": 12,
+        "top1_culprit": 12,
+        "top1_wrong_commit": 2
+      },
+      "tool-agent": {
+        "n": 11,
+        "top1": 10,
+        "top3": 10,
+        "top1_category": 10,
+        "top1_culprit": 11,
+        "top1_wrong_commit": 0
+      }
+    },
+    "category": {
+      "bad_deploy": {
+        "n": 4,
+        "top1": 4,
+        "top3": 4,
+        "top1_category": 4,
+        "top1_culprit": 4,
+        "top1_wrong_commit": 0
+      },
+      "broken_tool_schema": {
+        "n": 5,
+        "top1": 4,
+        "top3": 4,
+        "top1_category": 4,
+        "top1_culprit": 5,
+        "top1_wrong_commit": 0
+      },
+      "dependency_outage": {
+        "n": 4,
+        "top1": 4,
+        "top3": 4,
+        "top1_category": 4,
+        "top1_culprit": 4,
+        "top1_wrong_commit": 0
+      },
+      "empty_retrieval": {
+        "n": 4,
+        "top1": 4,
+        "top3": 4,
+        "top1_category": 4,
+        "top1_culprit": 4,
+        "top1_wrong_commit": 0
+      },
+      "misconfiguration": {
+        "n": 4,
+        "top1": 4,
+        "top3": 4,
+        "top1_category": 4,
+        "top1_culprit": 4,
+        "top1_wrong_commit": 2
+      },
+      "prompt_regression": {
+        "n": 4,
+        "top1": 3,
+        "top3": 3,
+        "top1_category": 3,
+        "top1_culprit": 3,
+        "top1_wrong_commit": 0
+      },
+      "rate_limit": {
+        "n": 3,
+        "top1": 3,
+        "top3": 3,
+        "top1_category": 3,
+        "top1_culprit": 3,
+        "top1_wrong_commit": 0
+      },
+      "timeout": {
+        "n": 5,
+        "top1": 5,
+        "top3": 5,
+        "top1_category": 5,
+        "top1_culprit": 5,
+        "top1_wrong_commit": 0
+      }
+    },
+    "outcome": {
+      "failed": {
+        "n": 12,
+        "top1": 11,
+        "top3": 11,
+        "top1_category": 11,
+        "top1_culprit": 11,
+        "top1_wrong_commit": 2
+      },
+      "wrong_output": {
+        "n": 21,
+        "top1": 20,
+        "top3": 20,
+        "top1_category": 20,
+        "top1_culprit": 21,
+        "top1_wrong_commit": 0
+      }
+    },
+    "silent": {
+      "false": {
+        "n": 22,
+        "top1": 21,
+        "top3": 21,
+        "top1_category": 21,
+        "top1_culprit": 21,
+        "top1_wrong_commit": 2
+      },
+      "true": {
+        "n": 11,
+        "top1": 10,
+        "top3": 10,
+        "top1_category": 10,
+        "top1_culprit": 11,
+        "top1_wrong_commit": 0
+      }
+    },
+    "decoys": {
+      "false": {
+        "n": 26,
+        "top1": 24,
+        "top3": 24,
+        "top1_category": 24,
+        "top1_culprit": 25,
+        "top1_wrong_commit": 2
+      },
+      "true": {
+        "n": 7,
+        "top1": 7,
+        "top3": 7,
+        "top1_category": 7,
+        "top1_culprit": 7,
+        "top1_wrong_commit": 0
+      }
+    }
+  },
+  "per_fault": [
+    {
+      "fault_id": "rag-search-order-flipped",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "empty_retrieval",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 15,
+          "duration_s": 149.076,
+          "priced_as_usd": 0.07282414999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.119,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 36.935,
+          "priced_as_usd": 0.006337799999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-score-filter-inverted",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "empty_retrieval",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 14,
+          "duration_s": 339.128,
+          "priced_as_usd": 0.06845405,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.127,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 55.705,
+          "priced_as_usd": 0.0063342,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-question-label-shortened",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "prompt_regression",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 17,
+          "duration_s": 736.117,
+          "priced_as_usd": 0.0979793,
+          "answered_by": "nvidia-api/moonshotai/kimi-k3.1-pro+nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.133,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 112.998,
+          "priced_as_usd": 0.01498185,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-citations-removed-from-prompt",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "prompt_regression",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 14,
+          "duration_s": 461.109,
+          "priced_as_usd": 0.06544475,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.107,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": true,
+          "top1_category": false,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 33.23,
+          "priced_as_usd": 0.00629945,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-citation-check-by-document",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "bad_deploy",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 20,
+          "duration_s": 218.077,
+          "priced_as_usd": 0.0785996,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.105,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": true,
+          "steps": 1,
+          "duration_s": 41.207,
+          "priced_as_usd": 0.0076155,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-chat-timeout",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "timeout",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 16,
+          "duration_s": 1237.027,
+          "priced_as_usd": 0.14737870000000003,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.114,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 69.572,
+          "priced_as_usd": 0.01989615,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-embeddings-timeout",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "timeout",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 13,
+          "duration_s": 692.521,
+          "priced_as_usd": 0.07776155,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.107,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 42.342,
+          "priced_as_usd": 0.01658875,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-chat-rate-limited",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "rate_limit",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 11,
+          "duration_s": 162.514,
+          "priced_as_usd": 0.059121599999999996,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.108,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 52.856,
+          "priced_as_usd": 0.010576200000000001,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-embed-dim-mismatch",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "misconfiguration",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": true,
+          "steps": 20,
+          "duration_s": 517.145,
+          "priced_as_usd": 0.10077729999999999,
+          "answered_by": "nvidia-api/moonshotai/kimi-k3.1-pro+nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.104,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": true,
+          "steps": 1,
+          "duration_s": 42.123,
+          "priced_as_usd": 0.0077468,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-embed-model-renamed",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "misconfiguration",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": true,
+          "steps": 11,
+          "duration_s": 348.744,
+          "priced_as_usd": 0.0563889,
+          "answered_by": "nvidia-api/moonshotai/kimi-k3.1-pro+nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.104,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 40.675,
+          "priced_as_usd": 0.009011349999999998,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-chat-provider-outage",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "dependency_outage",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 9,
+          "duration_s": 284.152,
+          "priced_as_usd": 0.04537120000000001,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": true,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.128,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 36.526,
+          "priced_as_usd": 0.0114455,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "rag-db-unreachable",
+      "repeat": 1,
+      "app": "rag-qa",
+      "category": "dependency_outage",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 17,
+          "duration_s": 358.068,
+          "priced_as_usd": 0.07527845000000001,
+          "answered_by": "nvidia-api/moonshotai/kimi-k3.1-pro+nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.108,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 29.055,
+          "priced_as_usd": 0.0052774499999999995,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-order-arg-renamed",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "broken_tool_schema",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 18,
+          "duration_s": 264.467,
+          "priced_as_usd": 0.0820292,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.106,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 28.097,
+          "priced_as_usd": 0.0060906499999999995,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-customer-id-pattern",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "broken_tool_schema",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 14,
+          "duration_s": 156.759,
+          "priced_as_usd": 0.06398859999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.109,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 34.724,
+          "priced_as_usd": 0.00797585,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-calc-bad-tool-args",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "broken_tool_schema",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 14,
+          "duration_s": 315.504,
+          "priced_as_usd": 0.075942,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.11,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 32.496,
+          "priced_as_usd": 0.00584485,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-dropped-tool-calls",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "broken_tool_schema",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 19,
+          "duration_s": 275.348,
+          "priced_as_usd": 0.08507805,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.111,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 37.375,
+          "priced_as_usd": 0.006239,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-fx-timeout",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "timeout",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 13,
+          "duration_s": 374.452,
+          "priced_as_usd": 0.07982765,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.115,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": true,
+          "steps": 1,
+          "duration_s": 33.115,
+          "priced_as_usd": 0.00888755,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-kb-match-all-words",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "empty_retrieval",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 13,
+          "duration_s": 186.958,
+          "priced_as_usd": 0.07457735,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.113,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 52.153,
+          "priced_as_usd": 0.007604549999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-kb-dir-empty",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "empty_retrieval",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 16,
+          "duration_s": 398.306,
+          "priced_as_usd": 0.0946692,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.107,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 33.292,
+          "priced_as_usd": 0.0057136999999999995,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-fx-url-typo",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "misconfiguration",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 16,
+          "duration_s": 318.154,
+          "priced_as_usd": 0.08190689999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.124,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 37.891,
+          "priced_as_usd": 0.0087481,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-max-steps-lowered",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "misconfiguration",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 17,
+          "duration_s": 194.851,
+          "priced_as_usd": 0.080377,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.121,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 34.615,
+          "priced_as_usd": 0.0081224,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-orders-lookup-column",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "bad_deploy",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 9,
+          "duration_s": 145.648,
+          "priced_as_usd": 0.04281945,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.111,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": true,
+          "steps": 1,
+          "duration_s": 30.389,
+          "priced_as_usd": 0.0075834,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "tool-calculator-rejects-fractions",
+      "repeat": 1,
+      "app": "tool-agent",
+      "category": "bad_deploy",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 16,
+          "duration_s": 131.088,
+          "priced_as_usd": 0.071175,
+          "answered_by": "nvidia/nemotron-3-ultra-550b-a55b:free"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": true,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.105,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 25.692,
+          "priced_as_usd": 0.00743965,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-owner-field-renamed",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "broken_tool_schema",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 10,
+          "duration_s": 128.095,
+          "priced_as_usd": 0.046448350000000006,
+          "answered_by": "nvidia/nemotron-3-ultra-550b-a55b:free"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.1,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 51.225,
+          "priced_as_usd": 0.00882325,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-header-case-kept",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "prompt_regression",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 19,
+          "duration_s": 174.622,
+          "priced_as_usd": 0.08397134999999999,
+          "answered_by": "nvidia/nemotron-3-ultra-550b-a55b:free"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.107,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 55.481,
+          "priced_as_usd": 0.0086084,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-actions-prompt-bullets",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "prompt_regression",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 18,
+          "duration_s": 148.072,
+          "priced_as_usd": 0.0909953,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b+nvidia/nemotron-3-ultra-550b-a55b:free"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.111,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 41.122,
+          "priced_as_usd": 0.00838165,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-webhook-timeout",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "timeout",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 17,
+          "duration_s": 328.631,
+          "priced_as_usd": 0.0882665,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.11,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 43.797,
+          "priced_as_usd": 0.0081075,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-extraction-timeout",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "timeout",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": true,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 16,
+          "duration_s": 122.733,
+          "priced_as_usd": 0.0858552,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.108,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 59.681,
+          "priced_as_usd": 0.0118243,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-quota-exhausted",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "rate_limit",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 8,
+          "duration_s": 181.544,
+          "priced_as_usd": 0.0481272,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.131,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 56.538,
+          "priced_as_usd": 0.00919175,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-webhook-rate-limited",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "rate_limit",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 13,
+          "duration_s": 101.166,
+          "priced_as_usd": 0.0545214,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.127,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 36.335,
+          "priced_as_usd": 0.0072271,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-summary-wrong-prompt",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "bad_deploy",
+      "outcome": "wrong_output",
+      "silent": true,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 17,
+          "duration_s": 104.541,
+          "priced_as_usd": 0.06521875,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.115,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": true,
+          "steps": 1,
+          "duration_s": 46.895,
+          "priced_as_usd": 0.009437899999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-db-unreachable",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "dependency_outage",
+      "outcome": "failed",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 18,
+          "duration_s": 196.173,
+          "priced_as_usd": 0.08376439999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.117,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 34.351,
+          "priced_as_usd": 0.006638299999999999,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    },
+    {
+      "fault_id": "notes-webhook-outage",
+      "repeat": 1,
+      "app": "notes-pipeline",
+      "category": "dependency_outage",
+      "outcome": "wrong_output",
+      "silent": false,
+      "decoys": false,
+      "tuned_on": false,
+      "methods": {
+        "agent": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 10,
+          "duration_s": 71.54,
+          "priced_as_usd": 0.0397239,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        },
+        "heuristic": {
+          "status": "reported",
+          "top1": true,
+          "top3": true,
+          "top1_category": true,
+          "top1_culprit": true,
+          "top1_wrong_commit": false,
+          "steps": 0,
+          "duration_s": 0.13,
+          "priced_as_usd": 0.0,
+          "answered_by": "none"
+        },
+        "single-call": {
+          "status": "invalid_report",
+          "top1": false,
+          "top3": false,
+          "top1_category": false,
+          "top1_culprit": false,
+          "top1_wrong_commit": false,
+          "steps": 1,
+          "duration_s": 23.02,
+          "priced_as_usd": 0.00758425,
+          "answered_by": "nvidia-api/nvidia/nemotron-3-ultra-550b-a55b"
+        }
+      }
+    }
+  ]
+}
