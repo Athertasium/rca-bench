@@ -1,179 +1,216 @@
 # RCA-Bench
 
-A root-cause-analysis agent over OpenTelemetry traces, plus a small, reproducible benchmark of seeded AI-agent failures.
+A root-cause-analysis agent over OpenTelemetry traces, plus a small, reproducible benchmark of seeded failures in AI applications.
 
-- **Collector**: an OTLP/HTTP receiver for spans and logs, including the GenAI semantic conventions (`gen_ai.*`). It works with any language or framework.
-- **RCA agent** *(planned)*: walks a failed trace, pulls source, git blame and recent commits, and tests hypotheses against the trace. It then drafts a GitHub issue in which every claim cites span IDs.
-- **Benchmark** *(planned)*: 30–40 seeded faults across 3 in-repo target apps. It reports top-1 and top-3 root-cause accuracy, plus cost and time per investigation, against baselines.
+- **Collector.** An OTLP/HTTP receiver for spans and logs, including the GenAI semantic conventions (`gen_ai.*`). It works with any language or framework.
+- **RCA agent.** Given a failed trace, it walks the span tree and logs, reads the source at the failing span, and runs git blame and recent commits on the deployed revision. It then tests hypotheses against the trace and writes a report in which **every claim cites span IDs**, plus a draft GitHub issue.
+- **Benchmark.** 38 seeded faults across 3 in-repo target apps (Python RAG, Python + LangGraph tool agent, TypeScript pipeline), each with known ground truth. It scores top-1 / top-3 root-cause accuracy, cost and time per investigation against two baselines.
+
+## Results
+
+33 held-out faults × 1 repeat ([full results and disclosures](bench/results/2026-12-04.md), [JSON](bench/results/2026-12-04.json)):
+
+| Method | Top-1 | Top-3 | Silent faults top-1 | Cost / investigation* | Time (mean) |
+|---|---|---|---|---|---|
+| **RCA agent** | **31/33 (93.9 %)** | 31/33 (93.9 %) | 10/11 | $0.075 | 298 s |
+| Heuristic: deepest errored span | 12/33 (36.4 %) | 13/33 (39.4 %) | 0/11 | no LLM | 0.1 s |
+| Single LLM call over the raw trace | 8/33 (24.2 %) | 9/33 (27.3 %) | 2/11 | $0.009 | 43 s |
+
+\* Token totals priced at `nvidia/nemotron-3-ultra-550b-a55b` list prices. The run used free routes, so $0 was billed, and wall time mostly reflects their load.
+
+Read these with the [disclosures](bench/results/2026-12-04.md#disclosures) in mind:
+- One repeat, so no variance; with n = 33, one fault is about 3 points.
+- The agent prompt was tuned on the other 5 faults of the catalog, which are left out.
+- The agent was answered by a mix of free routes and models.
+- The single-call baseline gets no chance to repair a rejected report, and 16 of its 33 answers failed validation (15 of them only for a malformed `config_key`).
+
+## Reproduce
+
+Prerequisites: [uv](https://docs.astral.sh/uv/), Docker, Node ≥ 22.18, and an LLM key. Put the LLM settings in a gitignored env file, for example `.env.local`. The settings below are the published run's:
+
+```bash
+LLM_PROVIDER=openrouter                     # or anthropic (ANTHROPIC_API_KEY)
+OPENROUTER_API_KEY=…
+LLM_FALLBACKS=nvidia-nemotron,nvidia-kimi   # optional; NVIDIA_NEMOTRON_API_KEY, NVIDIA_KIMI_API_KEY
+LLM_TIMEOUT_S=120
+LLM_TOTAL_TIMEOUT_S=900
+LLM_MAX_ATTEMPTS=6
+```
+
+Then run one command:
+
+```bash
+uv run --env-file .env.local python smoke/repro.py --batch 5 --price-as nvidia/nemotron-3-ultra-550b-a55b
+```
+
+The script does each step below and skips work that is already done:
+1. It starts Postgres and Redis (`docker compose up --wait`), checks Node, and runs `npm ci` for the TypeScript app when needed.
+2. It injects every held-out fault into its app, with healthy baseline runs first.
+3. It runs the agent on each failed trace, then both baselines on the same traces.
+4. It scores the results and publishes `bench/results/<date>.md` + `.json`.
+
+It exits 3 after each batch of 5 investigations. Run the same command again to continue: the configuration is frozen on the first run, so a resume refuses changed agent, LLM or collector code. Useful options:
+- `--faults ID,ID` runs a subset.
+- `--repeats N` gives variance.
+- `--skip-single-call` skips the LLM baseline.
+- `--out DIR` chooses the run directory (default `bench/results/raw/repro`). Use a new one for different faults or repeats.
+- `--name NAME` sets the results file name. It defaults to the first run's UTC date and stays fixed on resume. Results of a different run are never overwritten.
+
+A full run is about 500 agent model calls plus 33 single calls. On free routes it took roughly 3 hours of batches.
+
+**Without an LLM key**, `uv run python smoke/run_bench.py` exercises the whole pipeline in about 5 minutes on 3 faults, with a scripted model instead of a real one. It covers injection, investigation, pausing and resuming, isolation, baselines and scoring.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph apps["Target apps (OTel SDKs)"]
+    rag["rag-qa<br/>Python, pgvector"]
+    tool["tool-agent<br/>Python, LangGraph"]
+    notes["notes-pipeline<br/>TypeScript"]
+  end
+  mock["mock LLM<br/>(deterministic, fault hooks)"]
+  apps <--> mock
+  apps -- "OTLP/HTTP" --> collector["collector<br/>FastAPI"] --> redis[("Redis stream")] --> worker --> pg[("Postgres<br/>traces · spans · events · logs")]
+  pg --> query["query API"]
+
+  injector["fault injector<br/>catalog.yaml + fixture repo"] -- "fault branch / env / mock faults" --> apps
+  injector -- "ground_truth.json" --> scorer
+
+  query --> agent["RCA agent<br/>hand-written tool loop"]
+  repo[("fixture git repo<br/>at the trace's revision")] --> agent
+  agent -- "report: every claim → span ids" --> scorer["scorer + baselines"] --> results["bench/results/*.md + .json"]
+  agent --> issue["draft GitHub issue"]
+```
+
+- **Collector.** `POST /v1/traces` and `/v1/logs` accept protobuf or JSON. Payloads are validated, queued on a Redis stream, and written idempotently by a worker with a dead-letter stream. A normalization step maps current OTel semconv names, legacy aliases, OpenInference and OpenLLMetry attributes onto 21 typed span facts, such as model, tokens, tool, exception, HTTP status, `code.*`, service version, deployment and VCS revision.
+- **RCA agent** (`agent/`). It is a plain loop with native tool calling and no agent framework. It has nine tools:
+  - traces: `get_trace`, `get_span`, `search_spans`, `get_logs`, `deploy_meta`
+  - repo: `fetch_source`, `git_blame`, `recent_commits`, `show_commit` (local git, or the GitHub API with a local fallback)
+
+  The repo is pinned to the trace's `vcs.revision`. The final report goes through `submit_report`, whose validator rejects any span ID that is not in the trace and sends the problems back, for up to 3 attempts. Steps, tokens and cost are budgeted. The agent's own run is traced with OTel.
+- **Benchmark** (`faults/`, `bench/`). The apps run from a **generated fixture repo** with a realistic commit history. Each commit fault is a real commit on its own branch, so blame and diffs find real evidence, and the repo never contains the ground truth: a leak guard fails the build if the apps mention it. Each investigation sees only the app's healthy traces plus the investigated one.
+- **Scoring.** A hypothesis counts when its category is accepted and it names everything an accepted culprit sets (span, file, symbol, config key, commit), and it is not a decoy span. An LLM judge exists only as a separately reported tie-break.
 
 ## Status
 
 | Phase | What | State |
 |---|---|---|
-| 0 | Scaffolding: uv workspace, docker-compose (Postgres + pgvector, Redis, optional Jaeger), `llm/` provider module with cost tracking | ✅ done |
-| 1 | OTLP collector: receiver → Redis stream → worker → Postgres, attribute normalization, query API, real-SDK smoke test | ✅ done |
-| 2 | Target apps: mock LLM, `rag-qa` (Python), `tool-agent` (Python + LangGraph), `notes-pipeline` (TypeScript); healthy `run --scenario` entry points | ✅ done |
-| 3 | Fault injector + ground truth (30–40 seeded faults, decoys, silent failures) | ✅ 38 faults (13 silent, 9 with decoys), fixture repo, injector + ground truth |
-| 4 | RCA agent (hand-written tool loop, span-cited reports, issue drafter) | 🚧 tools, loop, tracing, issue drafter done |
-| 5 | Benchmark harness, scorer, baselines | ⏳ |
-| 6 | Packaging, results, demo | ⏳ |
+| 0 | Scaffolding: uv workspace, docker-compose, `llm/` provider module with retries and cost tracking | ✅ |
+| 1 | OTLP collector: receiver → Redis stream → worker → Postgres, normalization, query API, real-SDK smoke test | ✅ |
+| 2 | Target apps: mock LLM, `rag-qa`, `tool-agent`, `notes-pipeline`; `run --scenario` entry points | ✅ |
+| 3 | Fault catalog (38 faults: 13 silent, 9 with decoys), fixture repo, injector + ground truth | ✅ |
+| 4 | RCA agent: tools, loop, report validation, self-tracing, issue drafter | ✅ |
+| 5 | Benchmark harness, scorer, baselines, published results | ✅ |
+| 6 | Packaging: README, demo, resume line | 🚧 |
 
-### What works today
+## Add a fault
 
-- **Ingestion end to end.** The real OTel Python SDK and JS SDK export protobuf and JSON to the collector. Traces land in Postgres as span trees with events and correlated logs, and they can be queried over HTTP (`smoke/run_smoke.py`).
-- **Normalization.** Current OTel semconv names, legacy aliases, OpenInference and OpenLLMetry attributes all map onto 21 typed facts per span: model, tokens, tool name, exception, HTTP status, `code.*` source location, service version, deployment id and VCS revision.
-- **Three instrumented target apps** that run fully offline against a deterministic, OpenAI-compatible mock LLM:
+1. **Pick the app and scenario.** Use a non-setup scenario from `apps/<app>/scenarios.json`.
+2. **Choose the mechanism.** You can combine them:
+   - **`env`**: a wrong setting, e.g. a model name or a timeout. `${VAR}` expands to values of the run.
+   - **`mock_faults`**: the mock LLM or a stub API misbehaves, with a status, delay or malformed output. See `apps/mock-llm/README.md`.
+   - **`commit: true`**: a code change. Build the fixture (`uv run rca-faults fixture build`), then `git clone faults/.work/fixture`. Commit the change with a realistic message, author and `GIT_AUTHOR_DATE` after main's last commit. Save it with `git format-patch -1 --stdout --no-signature --zero-commit > faults/commits/<id>.patch`.
+3. **Describe it in `faults/catalog.yaml`.** List the culprit (the full canonical answer), the accepted alternatives, the outcome and any decoys:
 
-  | App | Stack | Healthy scenarios | Spans per trace |
-  |---|---|---|---|
-  | `rag-qa` | Python, pgvector | `ingest` + 5 questions with citations | 21 (ingest) / 9 |
-  | `tool-agent` | Python, LangGraph, 5 tools (DB, HTTP, calculator, docs) | `seed` + 4 tool-calling questions | 3–19 |
-  | `notes-pipeline` | TypeScript (Node ≥ 22.18), OTel JS SDK | 3 meeting transcripts | 16 |
+   ```yaml
+   - id: tool-fx-timeout
+     app: tool-agent
+     scenario: order-total-usd
+     category: timeout
+     title: The exchange-rate API takes 3 s, past the 2 s tool HTTP timeout
+     root_cause: >-
+       The exchange-rate API responds after about 3 s. The GET in get_exchange_rate times
+       out after TOOL_AGENT_HTTP_TIMEOUT_S (2 s), the tool fails and the agent apologises.
+     mechanism:
+       mock_faults:
+         - {id: fx-latency, endpoint: stub, match: {stub: fx-rates}, delay_ms: 3000}
+     outcome: wrong_output        # or failed; silent: true if no span errors
+     culprit: {span: GET}
+     accepted:
+       categories: [timeout, dependency_outage]
+       culprits: [{span: execute_tool get_exchange_rate}]
+   ```
 
-- **All 14 healthy scenarios pass end to end** (`smoke/run_apps.py`). Each one runs through the real CLI against real collector, worker, query and mock-llm processes. Each run meets its expected output and arrives as one complete span tree: one root, no orphans, no error spans, and `code.function.name` on every span.
-- **Tests:** 633 pytest tests (including integration tests and the Node test suite via a wrapper). ruff, mypy (strict) and `tsc` are clean.
-
-Benchmark results (top-1 / top-3 accuracy, $ and time per investigation) will be added here after Phase 5.
-
-## Architecture
-
-```
-Target apps (OTel SDK) ──OTLP/HTTP──► collector (FastAPI) ─► Redis stream ─► worker ─► Postgres (traces, spans, events, logs)
-                                                                                      │
-fault-injector ─(scenario + ground_truth.json)──► runs app ──► trace_id ─────────────┤
-                                                                                      ▼
-                     RCA agent (hand-written tool loop, own llm/ module) ◄── tools: get_trace, get_span, search_spans,
-                                                                                      get_logs, fetch_source, git_blame,
-                                                                                      recent_commits, deploy_meta
-                          │
-                          ├─► RCA report (JSON, every claim → span_ids) ─► draft GitHub issue (local md by default)
-                          └─► scorer (vs ground truth) ─► bench results (md + JSON)
-```
-
-The collector, query API, mock LLM and target apps exist today. The fault injector, RCA agent and scorer come in Phases 3–5.
+   Don't accept a bare failing span when the real cause is config or code, or the heuristic baseline gets it for free.
+4. **Validate it:** `uv run rca-faults validate`. This checks the schema, the mock faults, that culprit files exist, that the scenario is real, and that every commit fault has a patch.
+5. **Check that it reproduces:** `uv run python smoke/run_inject.py <id> --repeats 2`. Each run must give the declared outcome and silence, and contain its culprit and decoy spans.
 
 ## Repository layout
 
 ```
-collector/          OTLP receiver, ingest worker, migrations, normalization, query API  (rca_collector)
-llm/                provider adapters (Anthropic), retries/timeouts, cost from a price table (rca_llm)
-apps/mock-llm/      deterministic OpenAI-compatible mock LLM + fault injection hooks (rca_mock_llm)
-apps/rag-qa/        target app: RAG question answering over a small corpus (rca_rag_qa)
-apps/tool-agent/    target app: LangGraph tool-calling agent (rca_tool_agent)
-apps/notes-pipeline/ target app: TypeScript transcript → summary → action items pipeline
-faults/             fault catalog (ground truth), fault patches, fixture repo builder, injector (rca_faults)
-agent/              RCA agent: tools, investigation loop, issue drafter (rca_agent)
-smoke/              end-to-end smoke tests (real SDKs; all app scenarios)
-tests/              repo-level tests and wrappers around the smoke / Node suites
+collector/            OTLP receiver, ingest worker, migrations, normalization, query API  (rca_collector)
+llm/                  provider adapters (Anthropic, OpenRouter + NVIDIA fallbacks), retries, cost  (rca_llm)
+apps/mock-llm/        deterministic OpenAI-compatible mock LLM + fault hooks  (rca_mock_llm)
+apps/rag-qa/          target app: RAG question answering  (rca_rag_qa)
+apps/tool-agent/      target app: LangGraph tool-calling agent  (rca_tool_agent)
+apps/notes-pipeline/  target app: TypeScript transcript → summary → action items
+faults/               fault catalog, patches, fixture repo builder, injector  (rca_faults)
+agent/                RCA agent: tools, loop, report schema, issue drafter  (rca_agent)
+bench/                harness, scorer, baselines, publish; results/ holds published runs  (rca_bench)
+smoke/                end-to-end runs on throwaway stacks, and repro.py
+tests/                repo-level tests and wrappers around the smoke / Node suites
 ```
 
 Each package has its own README with configuration and telemetry details.
 
-## Quick start
-
-Prerequisites: [uv](https://docs.astral.sh/uv/), Docker, and Node ≥ 22.18 (for `notes-pipeline` and the JS smoke test).
+## Running the pieces by hand
 
 ```bash
-uv sync                                   # Python 3.12 workspace
-npm ci --prefix apps/notes-pipeline
-npm ci --prefix smoke/js
-cp .env.example .env                      # reference config; no API key needed with the mock LLM
+uv sync
+npm ci --prefix apps/notes-pipeline && npm ci --prefix smoke/js
 docker compose up -d                      # Postgres (pgvector) :5432 + Redis :6379   (--profile jaeger for Jaeger UI)
-export DATABASE_URL=postgresql://rca:rca@localhost:5432/rca   # uv does not load .env: export what you need
-uv run rca-migrate                        # apply the collector schema
-```
+export DATABASE_URL=postgresql://rca:rca@127.0.0.1:5432/rca
+uv run rca-migrate
 
-Start the pipeline, one process per terminal:
-
-```bash
-uv run rca-collector                      # OTLP/HTTP on 127.0.0.1:4318  (POST /v1/traces, /v1/logs)
+uv run rca-collector                      # OTLP/HTTP on 127.0.0.1:4318
 uv run rca-worker                         # Redis stream → Postgres
 uv run rca-query                          # query API on 127.0.0.1:8001
-MOCK_LLM_CONFIG=apps/rag-qa/mock uv run rca-mock-llm   # mock LLM on :8090, loaded with ONE app's replies
+MOCK_LLM_CONFIG=apps/rag-qa/mock uv run rca-mock-llm   # :8090, loaded with ONE app's replies
 ```
-
-Run a healthy scenario. Each run is one trace, and its `trace_id` is printed as JSON:
 
 ```bash
 export MOCK_LLM_URL=http://127.0.0.1:8090
-uv run rag-qa run --list
-uv run rag-qa run --scenario ingest       # setup scenario, run it first
-uv run rag-qa run --scenario warranty
-# {"trace_id": "…", "answer": "… [warranty#0].", …, "scenario": "warranty", "expectation_met": true, …}
+uv run rag-qa run --scenario ingest       # setup scenario first
+uv run rag-qa run --scenario warranty     # prints {"trace_id": …, "expectation_met": true, …}
+curl http://127.0.0.1:8001/api/v1/traces/<trace_id>
 
-curl http://127.0.0.1:8001/api/v1/traces/<trace_id>        # the span tree
+uv run rca-agent investigate <trace_id> --repo <git checkout> --out result.json
+uv run rca-agent draft result.json        # → result.issue.md (posting needs a flag + typed approval)
 ```
 
-For `tool-agent`, restart the mock with `MOCK_LLM_CONFIG=apps/tool-agent/mock`, then run `uv run tool-agent run --scenario seed` followed by any ask scenario. For `notes-pipeline`, use `MOCK_LLM_CONFIG=apps/notes-pipeline/mock` and run `node apps/notes-pipeline/src/cli.ts run --scenario launch-review`. Load one app's mock replies at a time: the catch-all rules of different apps shadow each other.
+Load one app's mock replies at a time: the catch-all rules of different apps shadow each other. `tool-agent` uses `MOCK_LLM_CONFIG=apps/tool-agent/mock` and the setup scenario `seed`. `notes-pipeline` uses `apps/notes-pipeline/mock` and runs as `node apps/notes-pipeline/src/cli.ts run --scenario launch-review`.
 
-### Query API
-
-| Endpoint | Purpose |
+| Query API endpoint | Purpose |
 |---|---|
 | `GET /api/v1/traces?failed=true` | list traces (newest first, keyset pagination) |
 | `GET /api/v1/traces/{trace_id}` | trace as a depth-first span tree |
 | `GET /api/v1/traces/{trace_id}/spans/{span_id}` | full span: attributes, resource, events, links |
 | `GET /api/v1/traces/{trace_id}/logs` | logs, optionally `?span_id=` / `?min_severity=` |
-| `GET /api/v1/spans` | span search: status, exception/error type, HTTP status, model, tool, service version, deployment, attributes, time range |
+| `GET /api/v1/spans` | span search: status, exception/error type, HTTP status, model, tool, version, deployment, attributes, time range |
 
-### Faults and the fixture repo
-
-`faults/catalog.yaml` lists the seeded faults and their ground truth (`uv run rca-faults validate`, `uv run rca-faults list`). During a benchmark the apps do not run from this repo. They run from a **generated fixture repo** that holds only the three target apps, without their tests or mock LLM scripts. That way the RCA agent's git tools (blame, log, diff) see a realistic history but never the ground truth.
+The benchmark commands behind `repro.py` can also run one at a time:
 
 ```bash
-uv run rca-faults fixture build                          # private origin in $RCA_FIXTURE_DIR (default faults/.work, gitignored)
-uv run rca-faults fixture checkout                       # fresh clone of main: healthy runs, env/mock faults
-uv run rca-faults fixture checkout rag-min-score-raised  # fresh clone of fault/rag-min-score-raised
+rca-bench run --faults … --repeats 1 --out DIR [--batch N]   # inject + investigate; exit 3 = paused
+rca-bench baseline DIR heuristic|single-call
+rca-bench score DIR --price-as MODEL                          # → DIR/score.json, comparison.json
+rca-bench publish DIR NAME                                    # → bench/results/NAME.md + .json
+rca-bench status DIR | clean DIR
 ```
-
-- **`main`** follows the history in `faults/fixture.yaml`: a snapshot of the apps split into commits by fictional authors. SHAs are deterministic: fixed authors, committer and dates, and git config is isolated.
-- **`fault/<id>`** is `main` plus `faults/commits/<id>.patch`, applied with `git am`. There is one such branch for every fault with `mechanism.commit: true`. The patch's first commit is the fault; any later commits are unrelated noise. The build checks that the fault commit is dated after `main` and touches the culprit file.
-- **Checkouts are standalone.** `checkout` prints a path like `checkouts/<hash>/lumen-services`. Each checkout is a fresh single-branch clone, renamed to `main`, with no remote, no reflog, no other branches and no fault id in its path. The agent sees one linear history.
-- **Leak guard.** The build fails if any snapshot line matches a `forbidden` pattern in `faults/fixture.yaml`, such as "fault" or "benchmark", so the apps must not talk about the benchmark that breaks them.
-- **Running from a checkout.** Spans then carry fixture paths and the checkout's `vcs.ref.head.revision`. Python apps need `PYTHONPATH=<checkout>/apps/<app>/src`, which shadows the editable install. `notes-pipeline` runs as `node <checkout>/apps/notes-pipeline/src/cli.ts`, and `node_modules` is linked in automatically. For benchmark runs, set `RCA_FIXTURE_DIR` outside this repo, because absolute paths appear in stack traces.
-- **Adding a commit fault:**
-  1. Build the fixture and `git clone faults/.work/fixture`.
-  2. Edit and commit with a realistic message, author and `GIT_AUTHOR_DATE` (after main's last commit).
-  3. Run `git format-patch -1 --stdout --no-signature --zero-commit > faults/commits/<id>.patch`.
-  4. Rebuild the fixture.
-
-### Injecting faults
-
-`rca-faults inject` runs faults against a running collector, worker and query API, and writes `ground_truth.json`:
-
-```bash
-uv run rca-faults inject --repeats 2 \
-  --database-url "$DATABASE_URL" --collector http://127.0.0.1:4318 --query http://127.0.0.1:8001 \
-  --redis-url redis://127.0.0.1:6379 --stream rca:otlp      # → bench/results/raw/inject-<utc>/
-uv run python smoke/run_inject.py --all --repeats 2         # the same, on a throwaway stack
-```
-
-For each app, the injector starts one mock LLM process and runs every step from a fixture checkout:
-
-1. It runs the setup scenarios and one healthy baseline per scenario. If any of these fail, the injection stops.
-2. It runs every fault. Each run uses the fault's checkout, `run_env` plus the fault's env with `${VAR}` expanded, and the fault's mock faults.
-3. It fetches each trace once the worker has drained the stream and checks it against the catalog: the outcome, silence, culprit spans present and decoys present.
-
-Each entry in `ground_truth.json` records:
-- the fault run's trace id and the baseline trace id, for comparison;
-- the repo ref, head and fault commit;
-- the culprits, with `commit: fault` resolved to the commit's SHA;
-- the accepted categories and the decoys;
-- what was observed, and whether the run was valid.
-
-A run that can't finish is recorded as invalid, and the file is rewritten after every run. The app environment is sanitized: inherited app settings, `PG*`, LLM API keys and proxies are dropped. The database URL is never written to the file.
 
 ## Development
 
 ```bash
-uv run pytest                     # unit tests (skips integration + live-LLM tests)
-uv run pytest -m ""               # everything, incl. Postgres/Redis integration tests, smoke tests and the Node suite
+uv run pytest                     # default suite (skips integration + live-LLM tests)
+uv run pytest -m ""               # everything, incl. Postgres/Redis integration, smoke runs, Node suite
 uv run ruff check . && uv run ruff format --check .
 uv run mypy <paths>               # strict
 npm run lint --prefix apps/notes-pipeline   # prettier + tsc
 
 uv run python smoke/run_smoke.py  # real OTel Python + JS SDKs → collector → query API
-uv run python smoke/run_apps.py   # every healthy scenario of the 3 apps, end to end (~2.5 min)
+uv run python smoke/run_apps.py   # every healthy scenario of the 3 apps (~2.5 min)
+uv run python smoke/run_bench.py  # the benchmark pipeline with a scripted model (~5 min)
 ```
 
-The integration tests and the smoke runs use throwaway databases and Redis streams, so they don't touch your dev data.
+The integration tests and smoke runs use throwaway databases and Redis streams, so they don't touch your dev data.
